@@ -1,0 +1,4 @@
+[tools]
+taplo = "0.10.0"
+"npm:markdownlint-cli2" = "0.20.0"
+"pipx:yamllint" = "1.37.1"

@@ -1,0 +1,83 @@
+[growth]
+mode = "observe"
+base = "master"
+dup_min_lines = 8
+source = [
+  "**/*.c",
+  "**/*.cc",
+  "**/*.cjs",
+  "**/*.cpp",
+  "**/*.cts",
+  "**/*.go",
+  "**/*.h",
+  "**/*.hpp",
+  "**/*.java",
+  "**/*.js",
+  "**/*.jsx",
+  "**/*.mjs",
+  "**/*.mts",
+  "**/*.py",
+  "**/*.rb",
+  "**/*.rs",
+  "**/*.sh",
+  "**/*.ts",
+  "**/*.tsx",
+]
+tests = [
+  "tests/**",
+  "**/tests/**",
+  "**/test_*.py",
+  "**/*_test.py",
+  "**/*.test.*",
+  "**/*.spec.*",
+]
+generated = []
+vendor = []
+
+[hygiene]
+require_files = ["AGENTS.md"]
+pytest_timeout = true
+max_unpushed_commits = 30
+max_root_source_files = 1
+
+[[module]]
+name = "tests"
+paths = [
+  "tests/**",
+  "**/tests/**",
+  "**/test_*.py",
+  "**/*_test.py",
+  "**/*.test.*",
+  "**/*.spec.*",
+]
+budget_lines = 343
+reason = "Set by agent-practice-sprawl init 2026-12-09: current size plus 15%. Owner to review."
+
+[[module]]
+name = "tests.agent_practice_quota_select"
+paths = []
+tests = [
+  "tests/test_limits.py",
+  "tests/test_profiles.py",
+  "tests/test_score.py",
+]
+budget_lines = 448
+reason = "Set by agent-practice-sprawl init 2026-12-09: current size plus 15%, capped at 2000 lines. Owner to review."
+owns = "Tests the agent_practice_quota_select module."
+capabilities = []
+consumers = []
+
+[[module]]
+name = "agent_practice_quota_select"
+paths = ["src/agent_practice_quota_select/**", "src/**"]
+budget_lines = 978
+reason = "Set by agent-practice-sprawl init 2026-12-09: current size plus 15%. Owner to review."
+owns = "Reading agent usage limit files, scoring them, and choosing the agent for a task via CLI or library."
+capabilities = ["subprocess"]
+consumers = []
+
+[[module]]
+name = "unassigned"
+paths = []
+budget_lines = 0
+reason = "Set by agent-practice-sprawl init 2026-12-09: current size plus 15%. Owner to review."

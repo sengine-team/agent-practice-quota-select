@@ -1,0 +1,77 @@
+{
+  "graph_rule": 1,
+  "sections": {
+    "arch-api-break": {},
+    "arch-dead-code": {},
+    "arch-dead-shim": {},
+    "arch-middle-man": {},
+    "arch-passthrough": {},
+    "arch-repeated-literal": {},
+    "arch-shim": {},
+    "arch-single-impl": {},
+    "arch-unused-dependency": {},
+    "arch-version-pair": {},
+    "boundary-edges": {},
+    "boundary-edges-full": {},
+    "clones": {},
+    "edges": {},
+    "exceptions": {},
+    "fork-or-upstream": {},
+    "functions": {},
+    "module-capability": {},
+    "module-cluster": {
+      "agent_practice_quota_select::clusters": {
+        "value": 1
+      },
+      "tests.agent_practice_quota_select::clusters": {
+        "value": 0
+      }
+    },
+    "module-consumer": {},
+    "module-prefixes": {},
+    "module-surface": {
+      "agent_practice_quota_select::cli": {
+        "value": 2
+      },
+      "agent_practice_quota_select::export": {
+        "value": 52
+      }
+    },
+    "reimplementation": {},
+    "smell-async": {},
+    "smell-changelog-comment": {},
+    "smell-cognitive-complexity": {},
+    "smell-cognitive-complexity-full": {},
+    "smell-commented-out-code": {},
+    "smell-commented-out-code-full": {},
+    "smell-complex-boolean": {},
+    "smell-deep-nesting": {},
+    "smell-doc-signature-mismatch": {},
+    "smell-file-complexity": {
+      "src/agent_practice_quota_select/limits.py::<module>": {
+        "value": 1
+      },
+      "src/agent_practice_quota_select/profiles.py::<module>": {
+        "value": 1
+      }
+    },
+    "smell-furb": {},
+    "smell-hedging-comment": {},
+    "smell-narrating-comment": {},
+    "smell-numbered-name": {},
+    "smell-or-true": {},
+    "smell-perf": {},
+    "smell-placeholder": {},
+    "smell-skipped-test": {},
+    "smell-suppression": {},
+    "smell-swallowed-exception": {},
+    "smell-swallowed-exception-full": {},
+    "smell-test-without-assertion": {},
+    "smell-todo-without-owner": {},
+    "smell-too-many-parameters": {},
+    "smell-too-many-returns": {},
+    "smell-vague-name": {},
+    "vendor-or-clean-room": {}
+  },
+  "version": 1
+}

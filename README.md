@@ -1,0 +1,72 @@
+---
+title: agent-practice-quota-select
+kind: reference
+status: active
+owner: ntwest
+created: 2026-12-09
+last_verified: 2026-12-09
+---
+
+## Agent Index
+
+- **Kind:** reference
+- **Status:** active
+- **Read when:** installing or calling `agent-practice-quota-select`, configuring task profiles, or importing its Python API
+- **Search terms:** agent-practice-quota-select, quota picker, pick, UsageDirs, profiles.toml, expiring quota
+
+# agent-practice-quota-select picks the agent with the most expiring quota
+
+`agent-practice-quota-select` reads usage limit files written by Omarchy collectors, scores each eligible coding agent (`claude`, `codex`, `grok`, `agy`) by percent remaining divided by hours until reset, and prints the winning agent as JSON.
+
+## Install
+
+Install the CLI in editable mode with `uv`:
+
+```sh
+uv tool install --editable .
+```
+
+## Command line usage
+
+Pick the highest-scoring agent for a configured task:
+
+```sh
+agent-practice-quota-select pick --task build
+```
+
+Useful options for `pick`:
+
+- `--task <name>`: required task name from `profiles.toml` (`oversee`, `build`, `investigate`, `review`, `notification`, `knowledge-review`, or any custom task).
+- `--profiles <path>`: explicit profiles file. When omitted, the CLI checks `$XDG_CONFIG_HOME/agent-practice-quota-select/profiles.toml` (or `~/.config/agent-practice-quota-select/profiles.toml`) and falls back to the bundled [profiles.toml](src/agent_practice_quota_select/profiles.toml).
+- `--cache <dir>`: read `<agent>-limits*.json` files from `<dir>` instead of `~/.cache/omarchy/agent-usage`.
+- `--no-refresh`: score existing limit files without invoking `omarchy-agent-usage-update`.
+
+Exit codes for `pick`:
+
+- `0`: an agent qualified and JSON was written to stdout.
+- `2`: profiles file could not be read or `--task` is unknown.
+- `3`: no agent qualified (JSON with `"agent": null` and per-agent skip reasons is still printed).
+
+Print a human-readable score table across all selectable agents:
+
+```sh
+agent-practice-quota-select status
+```
+
+## Python library API
+
+Callers can import the quota picker directly without coupling to filesystem layout by passing any object matching the `UsageDirs` protocol (`cache_dir: Path`, `usage_dir: Path | None`):
+
+- `agent_practice_quota_select.limits`: `UsageDirs`, `DefaultUsageDirs`, `default_usage_dirs`, `load_limits`, `Limit`, `AgentLimits`, `QuotaAgent`, `SelectableAgent`, `Agent`.
+- `agent_practice_quota_select.score`: `Score`, `score_agent`, `choose`.
+- `agent_practice_quota_select.refresh`: `ensure_fresh`, `run_collector`.
+- `agent_practice_quota_select.profiles`: `Task`, `ModelChoice`, `ProfileError`, `agent_flags`, `load_profiles`, `load_strengths`, `load_efforts`.
+- `agent_practice_quota_select.pick`: `score_all`, `pick_agent`.
+
+## Development checks
+
+Run the full verification gate:
+
+```sh
+just ci
+```
