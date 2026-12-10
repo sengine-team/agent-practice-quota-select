@@ -16,7 +16,7 @@ last_verified: 2026-12-09
 
 # agent-practice-quota-select picks the agent with the most expiring quota
 
-`agent-practice-quota-select` reads usage limit files written by Omarchy collectors, scores each eligible coding agent (`claude`, `codex`, `grok`, `agy`) by percent remaining divided by hours until reset, and prints the winning agent as JSON.
+`agent-practice-quota-select` reads usage limits written by Omarchy collectors and prints the highest-scoring eligible agent as JSON. It supports `claude`, `codex`, `grok`, and `agy`. For each eligible agent, it divides the percentage of weekly quota remaining by the hours until reset, using a minimum of one hour.
 
 ## Install
 
@@ -38,7 +38,7 @@ Useful options for `pick`:
 
 - `--task <name>`: required task name from `profiles.toml` (`oversee`, `build`, `investigate`, `review`, `notification`, `knowledge-review`, or any custom task).
 - `--profiles <path>`: explicit profiles file. When omitted, the CLI checks `$XDG_CONFIG_HOME/agent-practice-quota-select/profiles.toml` (or `~/.config/agent-practice-quota-select/profiles.toml`) and falls back to the bundled [profiles.toml](src/agent_practice_quota_select/profiles.toml).
-- `--cache <dir>`: read `<agent>-limits*.json` files from `<dir>` instead of `~/.cache/omarchy/agent-usage`.
+- `--cache <dir>` reads `<agent>-limits*.json` files only from `<dir>`. By default, the CLI also checks `~/.local/state/omarchy/agents/usage` alongside `~/.cache/omarchy/agent-usage` and uses the newest valid record.
 - `--no-refresh`: score existing limit files without invoking `omarchy-agent-usage-update`.
 
 Exit codes for `pick`:
