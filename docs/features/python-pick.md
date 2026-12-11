@@ -26,7 +26,7 @@ Import `pick_agent` from `agent_practice_quota_select.pick`. Load a task from a 
 
 ## Driving it
 
-1. Point `DefaultUsageDirs(cache_dir=cache, usage_dir=None)` at fresh Claude and Codex records. Give each 50% remaining and resets in two and eight hours, respectively.
+1. Point `DefaultUsageDirs(cache_dir=cache, usage_dir=None)` at fresh Claude and Codex records. Give each 50% remaining and resets in one and eight hours, respectively.
 2. Call `pick_agent(task, paths, now, run=lambda agent: None)`. For a task listing both, the dictionary names Claude and includes two score rows.
 3. Repeat with an empty directory. The dictionary contains `agent=None`, two skipped rows and a reason. Read the result directly in Python.
 

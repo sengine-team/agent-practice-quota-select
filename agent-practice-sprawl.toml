@@ -61,8 +61,8 @@ tests = [
   "tests/test_profiles.py",
   "tests/test_score.py",
 ]
-budget_lines = 448
-reason = "Set by agent-practice-sprawl init 2026-12-09: current size plus 15%, capped at 2000 lines. Owner to review."
+budget_lines = 389
+reason = "Measured nonempty lines of the limits, profiles and score tests on 2026-12-11."
 owns = "Tests the agent_practice_quota_select module."
 capabilities = []
 consumers = []
@@ -129,4 +129,4 @@ consumers = []
 name = "unassigned"
 paths = []
 budget_lines = 0
-reason = "Set by agent-practice-sprawl init 2026-12-09: current size plus 15%. Owner to review."
+reason = "No unassigned source lines on 2026-12-11."

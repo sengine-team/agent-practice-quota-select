@@ -27,7 +27,7 @@ Run `agent-practice-quota-select status`. To inspect a single directory of saved
 ## Driving it
 
 1. Supply fresh Claude and Codex records. Leave Grok and Agy absent. With the override inactive, expect exit 0 and four rows in order: Claude, Codex, Grok and Agy.
-2. Read each row as provider, percent left, hours to reset, score and optional skip reason. With 50% left and two hours to reset, Claude’s row shows `50%  2.0h  25.00`. Missing records show `no limits`.
+2. Read each row as provider, percent left, hours to reset, score and optional skip reason. With 50% left and one hour to reset, Claude’s row shows `50%  1.0h  50.00`. Missing records show `no limits`.
 3. Supply an active Codex override for model `override-model`. Expect exit 0 and one line, `temporary quota override: codex override-model`.
 
 ## Gotchas

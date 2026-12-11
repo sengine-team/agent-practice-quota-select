@@ -28,7 +28,7 @@ Run `agent-practice-quota-select pick --task NAME`. Use `--profiles FILE` to cho
 
 ## Driving it
 
-1. Give Claude and Codex fresh weekly records with 50% left and resets in two and eight hours, respectively. Pick a task listing both. Expect exit 0 and JSON naming Claude, with one score per agent.
+1. Give Claude and Codex fresh weekly records with 50% left and resets in one and eight hours, respectively. Pick a task listing both. Expect exit 0 and JSON naming Claude, with one score per agent.
 2. Activate a Codex model override and repeat with an empty cache. Expect exit 0, Codex, the override model, the task’s effort and prompt, and an empty `scores` list.
 3. Request an unknown task while the override is active. Expect exit 2, an error on stderr and empty stdout. An unreadable profile also returns 2.
 4. With the override inactive, pass `--cache DIR --no-refresh` for an empty directory. Expect exit 3. JSON on stdout contains `"agent": null` and a skip reason for each candidate.

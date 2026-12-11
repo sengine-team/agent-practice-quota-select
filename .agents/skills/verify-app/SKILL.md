@@ -37,9 +37,10 @@ For documentation edits, use an Agent Practice Docs release whose
 
 Check help, a planned install, a planned uninstall, and a rejected option.
 
-These calls do not install the tool. Start the script with `/usr/bin/bash` so it can run after every `PATH` directory that contains `uv` is removed. On this machine `/usr/bin` contains both `bash` and `uv`, so a `PATH` without `uv` cannot also satisfy `#!/usr/bin/env bash`.
+Run the executable with only Bash on its search path. This exercises the installer shebang and verifies that planning works without uv.
 
 ```bash
+ln -s "$(type -P bash)" "$scratch/bin/bash"
 .venv/bin/python - <<'PY'
 import os
 import subprocess
@@ -47,12 +48,11 @@ from pathlib import Path
 
 evidence = Path(os.environ["evidence"])
 root = Path(".").resolve()
-kept = [entry for entry in os.environ.get("PATH", "").split(":") if entry and not (Path(entry) / "uv").exists()]
-env = dict(os.environ, PATH=":".join(kept))
-assert not any((Path(entry) / "uv").exists() for entry in kept)
+bindir = Path(os.environ["scratch"]) / "bin"
+env = {"PATH": str(bindir), "HOME": os.environ["scratch"]}
 
 def invoke(label, code, *args):
-    proc = subprocess.run(["/usr/bin/bash", "./install.sh", *args], env=env, capture_output=True, text=True)
+    proc = subprocess.run(["./install.sh", *args], env=env, capture_output=True, text=True)
     (evidence / label).write_text(
         f"exit {proc.returncode}\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
     )
@@ -64,15 +64,14 @@ assert help_proc.stdout.splitlines()[0].startswith("Usage: ./install.sh")
 
 dry = invoke("feat.install-dry-run", 0, "--dry-run")
 dry_lines = dry.stdout.splitlines()
-assert dry_lines[0] == "CLI-only, no host plugin"
-command = dry_lines[-1]
-assert command.startswith("uv tool install --reinstall ")
-assert str(root) in command
+quoted_root = subprocess.check_output(
+    ["bash", "-c", 'printf "%q" "$1"', "bash", str(root)], env=env, text=True
+)
+assert dry_lines == ["CLI-only, no host plugin", f"uv tool install --reinstall {quoted_root}"]
 
 plan = invoke("feat.install-uninstall-plan", 0, "--dry-run", "--uninstall")
 plan_lines = plan.stdout.splitlines()
-assert plan_lines[0] == "CLI-only, no host plugin"
-assert plan_lines[-1] == "uv tool uninstall agent-practice-quota-select"
+assert plan_lines == ["CLI-only, no host plugin", "uv tool uninstall agent-practice-quota-select"]
 
 bad = invoke("feat.install-bad-args", 2, "--not-a-flag")
 assert bad.stdout == ""
@@ -119,7 +118,7 @@ cli = Path(".venv/bin/agent-practice-quota-select").absolute()
 cache = root / "cache"
 profiles = root / "profiles.toml"
 now = datetime.now(UTC)
-for agent, hours in [("claude", 2), ("codex", 8)]:
+for agent, hours in [("claude", 1), ("codex", 8)]:
     write_limits(cache, agent, used=0.5, fetched=now, resets=now + timedelta(hours=hours))
 
 override = {"active": False}
@@ -137,7 +136,7 @@ winner = json.loads(invoke("feat.rank", 0, *pick, "demo").stdout)
 assert winner["agent"] == "claude" and len(winner["scores"]) == 2
 rows = [line.split() for line in invoke("feat.status", 0, "status").stdout.splitlines()]
 assert [row[0] for row in rows] == ["claude", "codex", "grok", "agy"]
-assert rows[0][1:] == ["50%", "2.0h", "25.00"]
+assert rows[0][1:] == ["50%", "1.0h", "50.00"]
 assert all(row[-2:] == ["no", "limits"] for row in rows[2:])
 
 empty = json.loads(invoke("feat.empty", 3, *pick, "demo", directory=root / "empty").stdout)
@@ -156,7 +155,14 @@ for label, directory, expected in [("feat.python-choice", cache, "claude"),
                                    ("feat.python-empty", root / "empty", None)]:
     result = pick_agent(task, DefaultUsageDirs(directory), now, lambda agent: None)
     (evidence / label).write_text(json.dumps(result, indent=2))
-    assert result["agent"] == expected and len(result["scores"]) == 2
+    assert result["agent"] == expected
+    assert [row["agent"] for row in result["scores"]] == ["claude", "codex"]
+    if expected is None:
+        assert [row["skipped"] for row in result["scores"]] == ["no limits", "no limits"]
+        assert result["reason"] == "no agent qualifies: claude: no limits; codex: no limits"
+    else:
+        assert result["prompt"] == str(root / "demo.md")
+        assert result["flags"] == ["--dangerously-skip-permissions"]
 print("Pass: all eight selection checks")
 PY
 ```

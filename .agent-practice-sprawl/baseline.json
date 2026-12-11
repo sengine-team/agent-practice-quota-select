@@ -23,7 +23,22 @@
       "agent_practice_quota_select::clusters": {
         "value": 1
       },
+      "install::clusters": {
+        "value": 0
+      },
       "tests.agent_practice_quota_select::clusters": {
+        "value": 0
+      },
+      "tests.cli::clusters": {
+        "value": 0
+      },
+      "tests.install::clusters": {
+        "value": 0
+      },
+      "tests.pick::clusters": {
+        "value": 0
+      },
+      "tests.refresh::clusters": {
         "value": 0
       }
     },
