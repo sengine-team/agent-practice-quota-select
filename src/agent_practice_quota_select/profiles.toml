@@ -53,7 +53,7 @@ grok = "xhigh"
 agy = "xhigh"
 
 # Task profiles used by agent-practice-ops and standalone callers.
-# Models are left unset on dispatch tasks so callers apply role-scoped model defaults.
+# Unset models let callers apply role-scoped defaults.
 [tasks.oversee]
 agents = ["claude", "codex", "grok", "agy"]
 min_left_pct = 3
@@ -61,6 +61,7 @@ min_left_pct = 3
 [tasks.build]
 agents = ["claude", "codex", "grok", "agy"]
 min_left_pct = 3
+models.grok = { model = "grok-4.7" }
 
 [tasks.investigate]
 agents = ["claude", "codex", "grok", "agy"]

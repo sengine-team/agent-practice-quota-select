@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from agent_practice_quota_select.cli import main
+from agent_practice_quota_select.cli import DEFAULT_PROFILES, main
 from agent_practice_quota_select.limits import DefaultUsageDirs
 from agent_practice_quota_select.pick import pick_agent
 from agent_practice_quota_select.profiles import ModelChoice, Task
@@ -226,6 +226,20 @@ def test_provider_only_override_can_pick_outside_profile(tmp_path: Path, capsys:
     _install_override_command(tmp_path, '{"active":true,"agent":"claude"}')
     code, result = _pick(cache, profiles, "codex-only", Recorder(), capsys)
     assert (code, result["agent"], result["model"]) == (0, "claude", None)
+
+
+@pytest.mark.parametrize("override", [False, True])
+def test_build_pick_grok_uses_explicit_model_and_effort(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], *, override: bool
+) -> None:
+    """Grok build picks carry the same launch pair with or without a legacy override."""
+    if override:
+        _install_override_command(tmp_path, '{"active":true,"agent":"grok","model":"grok-4.7"}')
+    else:
+        write_limits(tmp_path, "grok", used=0.1, resets=NOW + timedelta(hours=2), fetched=NOW, label="Weekly")
+    code, result = _pick(tmp_path, DEFAULT_PROFILES, "build", Recorder(), capsys)
+    assert (code, result["agent"], result["model"], result["effort"]) == (0, "grok", "grok-4.7", "high")
+    assert result["flags"] == ["--always-approve", "-m", "grok-4.7", "--effort", "high"]
 
 
 @pytest.mark.parametrize("reason", ["expired", "exhausted"])

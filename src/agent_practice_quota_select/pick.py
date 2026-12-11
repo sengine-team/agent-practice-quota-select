@@ -64,6 +64,8 @@ def _pick_result(
     scores: list[object],
     reason: str,
 ) -> dict[str, object]:
+    if agent == "grok" and choice.model == "grok-4.7" and choice.effort is None:
+        choice = ModelChoice(choice.model, "high", choice.sandbox)
     return {
         "agent": agent,
         "kind": agent,
