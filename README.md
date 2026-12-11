@@ -18,6 +18,8 @@ last_verified: 2026-12-09
 
 `agent-practice-quota-select` reads usage limits written by Omarchy collectors and prints the highest-scoring eligible agent as JSON. It supports `claude`, `codex`, `grok`, and `agy`. For each eligible agent, it divides the percentage of weekly quota remaining by the hours until reset, using a minimum of one hour.
 
+See the [feature map](docs/features/README.md) for verified examples.
+
 ## Install
 
 Install the CLI in editable mode with `uv`:
