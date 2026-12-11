@@ -81,9 +81,9 @@ Callers can import the quota picker directly without coupling to filesystem layo
 - `agent_practice_quota_select.profiles`: `Task`, `ModelChoice`, `ProfileError`, `agent_flags`, `load_profiles`, `load_strengths`, `load_efforts`, `resolve_codex_frontier_model`.
 - `agent_practice_quota_select.pick`: `score_all`, `pick_agent`.
 
-`resolve_codex_frontier_model(profiles)` reads `~/.codex/models_cache.json` and returns the highest `gpt-<version>-astra` slug. Versions compare as number tuples, so `gpt-6.3-astra` ranks above `gpt-6.2-astra`, which ranks above `gpt-6-astra`.
+`resolve_codex_frontier_model(profiles)` reads `~/.codex/models_cache.json` and returns the higher of that file's best `gpt-<version>-astra` slug and `strength.frontier.codex`. Versions compare as number tuples, so `gpt-6.3-astra` ranks above `gpt-6.2-astra`, which ranks above `gpt-6-astra`. A newer cache entry replaces an older profiles default. A stale cache that only lists an older slug does not.
 
-Pass `cache_path`, or set `CODEX_MODELS_CACHE`, to read a different file. A missing, unreadable, or astra-free cache keeps `strength.frontier.codex` from the profiles file. Pass `pinned_model` to keep an explicit model.
+Pass `cache_path`, or set `CODEX_MODELS_CACHE`, to read a different file. A missing, unreadable, or astra-free cache keeps the profiles value. Pass `pinned_model` to keep an explicit model.
 
 ## Development checks
 

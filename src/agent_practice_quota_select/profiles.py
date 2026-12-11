@@ -373,8 +373,8 @@ def resolve_codex_frontier_model(
 ) -> str:
     """Return the Codex frontier slug for ``profiles``.
 
-    An explicit ``pinned_model`` is returned unchanged. Otherwise the highest
-    ``gpt-<version>-astra`` slug in the models cache replaces ``strength.frontier.codex``.
+    An explicit ``pinned_model`` is returned unchanged. Otherwise the higher
+    ``gpt-<version>-astra`` slug of the models cache and ``strength.frontier.codex`` wins.
     The profiles value remains when that cache is missing, unreadable, or has no astra slugs.
     """
     if pinned_model:
@@ -386,4 +386,4 @@ def resolve_codex_frontier_model(
     slugs = _slugs_from_cache(codex_models_cache_path(cache_path))
     if slugs is None:
         return configured
-    return _highest_astra_slug(slugs) or configured
+    return _highest_astra_slug([configured, *slugs]) or configured

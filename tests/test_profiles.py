@@ -151,16 +151,16 @@ def test_codex_frontier_uses_highest_astra_in_cache(tmp_path: Path) -> None:
     assert resolve_codex_frontier_model(profiles, cache_path=cache) == "gpt-6.3-astra"
 
 
-def test_codex_frontier_uses_only_listed_astra(tmp_path: Path) -> None:
-    """A cache that only lists gpt-6.2-astra selects that slug, not the higher profiles default."""
+def test_stale_cache_does_not_downgrade_profiles_default(tmp_path: Path) -> None:
+    """A cache that only lists gpt-6.2-astra keeps a newer profiles.toml default of gpt-6.3-astra."""
     profiles = _frontier_profiles(tmp_path, "gpt-6.3-astra")
     cache = _models_cache(tmp_path / "cache", ("gpt-6.2-astra", "gpt-6.2-sol"))
-    assert resolve_codex_frontier_model(profiles, cache_path=cache) == "gpt-6.2-astra"
+    assert resolve_codex_frontier_model(profiles, cache_path=cache) == "gpt-6.3-astra"
 
 
 def test_astra_versions_sort_as_numeric_tuples(tmp_path: Path) -> None:
     """gpt-6.10-astra outranks gpt-6.9-astra, and gpt-6.2-astra outranks gpt-6-astra."""
-    profiles = _frontier_profiles(tmp_path, "gpt-6.3-astra")
+    profiles = _frontier_profiles(tmp_path, "gpt-6.9-astra")
     cache = _models_cache(tmp_path / "cache", ("gpt-6.9-astra", "gpt-6-astra", "gpt-6.10-astra", "gpt-6.2-astra"))
     assert resolve_codex_frontier_model(profiles, cache_path=cache) == "gpt-6.10-astra"
 
@@ -194,7 +194,7 @@ def test_explicit_model_pin_is_not_replaced(tmp_path: Path) -> None:
 
 def test_models_cache_path_is_overridable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """CODEX_MODELS_CACHE selects the cache, and an explicit path argument wins over that variable."""
-    profiles = _frontier_profiles(tmp_path, "gpt-6.3-astra")
+    profiles = _frontier_profiles(tmp_path, "gpt-6-astra")
     from_env = _models_cache(tmp_path / "env", ("gpt-6.2-astra",))
     from_arg = _models_cache(tmp_path / "arg", ("gpt-6.3-astra",))
     monkeypatch.setenv("CODEX_MODELS_CACHE", str(from_env))
