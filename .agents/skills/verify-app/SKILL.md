@@ -1,6 +1,6 @@
 ---
 name: verify-app
-description: Verify quota selection through the installed CLI and the Python picker using disposable profiles, quota records and an override stub.
+description: Verify install, quota selection, and the Python picker using disposable profiles, quota records, an override stub, and a PATH without uv.
 ---
 
 # Verify quota selection
@@ -31,6 +31,54 @@ For documentation edits, use an Agent Practice Docs release whose
 ```bash
 .venv/bin/agent-practice-quota-select --help
 .venv/bin/python -c 'from agent_practice_quota_select.pick import pick_agent; from tests.conftest import write_limits'
+```
+
+## Install
+
+Check help, a planned install, a planned uninstall, and a rejected option.
+
+These calls do not install the tool. Start the script with `/usr/bin/bash` so it can run after every `PATH` directory that contains `uv` is removed. On this machine `/usr/bin` contains both `bash` and `uv`, so a `PATH` without `uv` cannot also satisfy `#!/usr/bin/env bash`.
+
+```bash
+.venv/bin/python - <<'PY'
+import os
+import subprocess
+from pathlib import Path
+
+evidence = Path(os.environ["evidence"])
+root = Path(".").resolve()
+kept = [entry for entry in os.environ.get("PATH", "").split(":") if entry and not (Path(entry) / "uv").exists()]
+env = dict(os.environ, PATH=":".join(kept))
+assert not any((Path(entry) / "uv").exists() for entry in kept)
+
+def invoke(label, code, *args):
+    proc = subprocess.run(["/usr/bin/bash", "./install.sh", *args], env=env, capture_output=True, text=True)
+    (evidence / label).write_text(
+        f"exit {proc.returncode}\nstdout:\n{proc.stdout}\nstderr:\n{proc.stderr}"
+    )
+    assert proc.returncode == code, (label, proc.returncode, proc.stdout, proc.stderr)
+    return proc
+
+help_proc = invoke("feat.install-help", 0, "--help")
+assert help_proc.stdout.splitlines()[0].startswith("Usage: ./install.sh")
+
+dry = invoke("feat.install-dry-run", 0, "--dry-run")
+dry_lines = dry.stdout.splitlines()
+assert dry_lines[0] == "CLI-only, no host plugin"
+command = dry_lines[-1]
+assert command.startswith("uv tool install --reinstall ")
+assert str(root) in command
+
+plan = invoke("feat.install-uninstall-plan", 0, "--dry-run", "--uninstall")
+plan_lines = plan.stdout.splitlines()
+assert plan_lines[0] == "CLI-only, no host plugin"
+assert plan_lines[-1] == "uv tool uninstall agent-practice-quota-select"
+
+bad = invoke("feat.install-bad-args", 2, "--not-a-flag")
+assert bad.stdout == ""
+assert "unknown option" in bad.stderr
+print("Pass: four install checks")
+PY
 ```
 
 ## Drive
@@ -109,7 +157,7 @@ for label, directory, expected in [("feat.python-choice", cache, "claude"),
     result = pick_agent(task, DefaultUsageDirs(directory), now, lambda agent: None)
     (evidence / label).write_text(json.dumps(result, indent=2))
     assert result["agent"] == expected and len(result["scores"]) == 2
-print("Pass: all eight feature checks")
+print("Pass: all eight selection checks")
 PY
 ```
 
@@ -136,10 +184,11 @@ The fixture writer in `tests/conftest.py` accepts quota used as a fraction from 
 
 ## Feature-to-Source Map
 
-Paths in the source column are relative to `src/agent_practice_quota_select/`.
+Paths in the source column are relative to `src/agent_practice_quota_select/`, except `install.sh`, which is at the repository root.
 
 | Feature | Source |
 | --- | --- |
+| `docs/features/install.md` | `install.sh` at the repository root |
 | `docs/features/task-pick.md` | `cli.py`, `pick.py`, `limits.py`, `profiles.py`, `profiles.toml`, `refresh.py`, `score.py` |
 | `docs/features/quota-status.md` | `cli.py`, `pick.py`, `limits.py`, `profiles.py`, `refresh.py`, `score.py` |
 | `docs/features/python-pick.md` | `pick.py`, `limits.py`, `profiles.py`, `refresh.py`, `score.py` |
