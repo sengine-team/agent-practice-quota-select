@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, cast
@@ -42,6 +43,19 @@ models.grok = { model = "grok-4.7" }
 [tasks.codex-only]
 agents = ["codex"]
 """
+
+
+@pytest.fixture(autouse=True)
+def isolated_commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep CLI tests independent of the installed Agent Quota command and its state."""
+    monkeypatch.setenv("PATH", str(tmp_path))
+
+
+def _install_override_command(tmp_path: Path, payload: str) -> None:
+    command = tmp_path / "agent-quota"
+    script = f"#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\nprintf '%s\\n' {shlex.quote(payload)}\n"
+    command.write_text(script, encoding="utf-8")
+    command.chmod(0o755)
 
 
 class Recorder:
@@ -183,6 +197,46 @@ def test_pick_respects_task_agents(tmp_path: Path, capsys: pytest.CaptureFixture
     assert result["agent"] == "codex"
     assert result["flags"] == ["--yolo"]
     assert list(_scores(result)) == ["codex"]
+
+
+def test_active_override_precedes_task_scoring(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """An explicit provider and model win before quota eligibility or task scoring."""
+    cache, profiles = _setup(tmp_path)
+    _install_override_command(tmp_path, '{"active":true,"agent":"codex","model":"gpt-6.2-sol"}')
+    run = Recorder()
+    code, result = _pick(cache, profiles, "tmp-cleanup", run, capsys)
+    assert code == 0
+    assert result["agent"] == result["kind"] == "codex"
+    assert result["model"] == "gpt-6.2-sol"
+    assert result["flags"] == ["--yolo", "-m", "gpt-6.2-sol", "-c", "model_reasoning_effort=low"]
+    assert result["prompt"] == str(tmp_path / "prompts" / "tmp-cleanup.md")
+    assert result["sandbox"] is True
+    assert result["scores"] == []
+    argv = (tmp_path / "agent-quota.args").read_text(encoding="utf-8").splitlines()
+    assert argv == ["override", "show", "--json", "--no-refresh", "--cache", str(cache)]
+    assert main(["status", "--cache", str(cache)], run=run, clock=lambda: NOW) == 0
+    assert capsys.readouterr().out == "temporary quota override: codex gpt-6.2-sol\n"
+    assert run.calls == []
+
+
+def test_provider_only_override_can_pick_outside_profile(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """An active provider can win even when the task restricts normal scoring to another agent."""
+    cache, profiles = _setup(tmp_path)
+    _fresh_all(cache)
+    _install_override_command(tmp_path, '{"active":true,"agent":"claude"}')
+    code, result = _pick(cache, profiles, "codex-only", Recorder(), capsys)
+    assert (code, result["agent"], result["model"]) == (0, "claude", None)
+
+
+@pytest.mark.parametrize("reason", ["expired", "exhausted"])
+def test_inactive_override_uses_task_scoring(tmp_path: Path, capsys: pytest.CaptureFixture[str], reason: str) -> None:
+    """Agent Quota's expiry or exhaustion result restores the normal selection."""
+    cache, profiles = _setup(tmp_path)
+    _fresh_all(cache)
+    _install_override_command(tmp_path, json.dumps({"active": False, "agent": "codex", "reason": reason}))
+    code, result = _pick(cache, profiles, "tmp-cleanup", Recorder(), capsys)
+    assert code == 0
+    assert result["agent"] == "claude"
 
 
 @pytest.mark.parametrize(
