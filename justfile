@@ -10,6 +10,10 @@ setup: setup-py
 setup-py:
     uv sync --locked
 
+# Install the CLI from this checkout. Arguments pass through to ./install.sh.
+install *args:
+    ./install.sh "$@"
+
 # Check formatting across Python and config files.
 format-check: format-check-py format-check-config
 

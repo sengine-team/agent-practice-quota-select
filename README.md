@@ -4,7 +4,7 @@ kind: reference
 status: active
 owner: ntwest
 created: 2026-12-09
-last_verified: 2026-12-09
+last_verified: 2026-12-11
 ---
 
 ## Agent Index
@@ -22,11 +22,25 @@ See the [feature map](docs/features/README.md) for verified examples.
 
 ## Install
 
-Install the CLI in editable mode with `uv`:
+Install the command from this checkout:
 
 ```sh
-uv tool install --editable .
+./install.sh
 ```
+
+`just install` runs that script and passes its arguments through:
+
+```sh
+just install --editable
+just install --dry-run
+./install.sh --uninstall
+```
+
+`just --dry-run install` is `just` printing the recipe without running it. `just install --dry-run` runs `./install.sh --dry-run`.
+
+`./install.sh` runs `uv tool install --reinstall` on this checkout. `./install.sh --editable` adds `--editable`, so later edits in the checkout are used without another install. `./install.sh --dry-run` prints the `uv` command and does not run it. `./install.sh --uninstall` removes the command.
+
+Quota Select is a command and a Python library. It does not register a host plugin. `--host auto`, `--host all`, `--host none`, `--cli-only`, or a list such as `--host claude,codex` prints `CLI-only, no host plugin` and still only installs or removes the command. A missing host command is not an error. Invalid flags exit 2. A missing `uv` command, or a failed install, exits 1.
 
 ## Command line usage
 

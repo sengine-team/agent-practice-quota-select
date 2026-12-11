@@ -69,7 +69,7 @@ consumers = []
 
 [[module]]
 name = "agent_practice_quota_select"
-paths = ["src/agent_practice_quota_select/**", "src/**"]
+paths = ["src/agent_practice_quota_select/**", "src/**", "install.sh"]
 budget_lines = 978
 reason = "Set by agent-practice-sprawl init 2026-12-09: current size plus 15%. Owner to review."
 owns = "Reading agent usage limit files, scoring them, and choosing the agent for a task via CLI or library."
