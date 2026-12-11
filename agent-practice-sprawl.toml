@@ -61,8 +61,8 @@ tests = [
   "tests/test_profiles.py",
   "tests/test_score.py",
 ]
-budget_lines = 389
-reason = "Measured nonempty lines of the limits, profiles and score tests on 2026-12-11."
+budget_lines = 449
+reason = "Measured nonempty lines of the limits, profiles and score tests on 2026-12-11 after the Codex frontier cache tests."
 owns = "Tests the agent_practice_quota_select module."
 capabilities = []
 consumers = []
@@ -119,8 +119,8 @@ consumers = []
 [[module]]
 name = "agent_practice_quota_select"
 paths = ["src/agent_practice_quota_select/**", "src/**"]
-budget_lines = 918
-reason = "Measured nonempty lines on 2026-12-11 after install.sh moved to the install module. Budget only shrinks."
+budget_lines = 994
+reason = "Measured nonempty lines on 2026-12-11 after Codex frontier model autodetection."
 owns = "Reading agent usage limit files, scoring them, and choosing the agent for a task via CLI or library."
 capabilities = ["subprocess"]
 consumers = []

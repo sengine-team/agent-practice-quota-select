@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -15,6 +16,7 @@ from agent_practice_quota_select.profiles import (
     load_efforts,
     load_profiles,
     load_strengths,
+    resolve_codex_frontier_model,
 )
 
 if TYPE_CHECKING:
@@ -124,6 +126,80 @@ def test_missing_file_rejected(tmp_path: Path) -> None:
     """A missing profiles file raises ProfileError."""
     with pytest.raises(ProfileError):
         load_profiles(tmp_path / "nope.toml")
+
+
+def _frontier_profiles(directory: Path, codex_model: str) -> Path:
+    path = directory / "profiles.toml"
+    path.write_text(f'[strength.frontier]\ncodex = "{codex_model}"\n', encoding="utf-8")
+    return path
+
+
+def _models_cache(directory: Path, slugs: tuple[str, ...]) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "models_cache.json"
+    path.write_text(json.dumps({"models": [{"slug": slug} for slug in slugs]}), encoding="utf-8")
+    return path
+
+
+def test_codex_frontier_uses_highest_astra_in_cache(tmp_path: Path) -> None:
+    """A cache listing gpt-6, gpt-6.2 and gpt-6.3 astra selects gpt-6.3-astra."""
+    profiles = _frontier_profiles(tmp_path, "gpt-6.0-astra")
+    cache = _models_cache(
+        tmp_path / "cache",
+        ("gpt-6-astra", "gpt-6.2-sol", "gpt-6.9-astra-preview", "gpt-6.2-astra", "gpt-6.3-astra"),
+    )
+    assert resolve_codex_frontier_model(profiles, cache_path=cache) == "gpt-6.3-astra"
+
+
+def test_codex_frontier_uses_only_listed_astra(tmp_path: Path) -> None:
+    """A cache that only lists gpt-6.2-astra selects that slug, not the higher profiles default."""
+    profiles = _frontier_profiles(tmp_path, "gpt-6.3-astra")
+    cache = _models_cache(tmp_path / "cache", ("gpt-6.2-astra", "gpt-6.2-sol"))
+    assert resolve_codex_frontier_model(profiles, cache_path=cache) == "gpt-6.2-astra"
+
+
+def test_astra_versions_sort_as_numeric_tuples(tmp_path: Path) -> None:
+    """gpt-6.10-astra outranks gpt-6.9-astra, and gpt-6.2-astra outranks gpt-6-astra."""
+    profiles = _frontier_profiles(tmp_path, "gpt-6.3-astra")
+    cache = _models_cache(tmp_path / "cache", ("gpt-6.9-astra", "gpt-6-astra", "gpt-6.10-astra", "gpt-6.2-astra"))
+    assert resolve_codex_frontier_model(profiles, cache_path=cache) == "gpt-6.10-astra"
+
+
+def test_codex_frontier_falls_back_when_cache_is_unusable(tmp_path: Path) -> None:
+    """A missing, corrupt, or astra-free cache keeps the profiles.toml frontier model."""
+    profiles = _frontier_profiles(tmp_path, "gpt-6.3-astra")
+    assert resolve_codex_frontier_model(profiles, cache_path=tmp_path / "missing.json") == "gpt-6.3-astra"
+    corrupt = tmp_path / "corrupt.json"
+    corrupt.write_text("{", encoding="utf-8")
+    assert resolve_codex_frontier_model(profiles, cache_path=corrupt) == "gpt-6.3-astra"
+    unreadable = tmp_path / "not-a-file"
+    unreadable.mkdir()
+    assert resolve_codex_frontier_model(profiles, cache_path=unreadable) == "gpt-6.3-astra"
+    no_astra = _models_cache(tmp_path / "other", ("gpt-6.2-sol",))
+    assert resolve_codex_frontier_model(profiles, cache_path=no_astra) == "gpt-6.3-astra"
+    shipped = resolve_codex_frontier_model(DEFAULT_PROFILES, cache_path=tmp_path / "absent.json")
+    assert shipped == "gpt-6.3-astra"
+
+
+def test_explicit_model_pin_is_not_replaced(tmp_path: Path) -> None:
+    """An explicit model pin is returned unchanged, even when the cache has a newer astra slug."""
+    cache = _models_cache(tmp_path / "cache", ("gpt-6.4-astra",))
+    pinned = resolve_codex_frontier_model(
+        tmp_path / "absent.toml",
+        cache_path=cache,
+        pinned_model="gpt-6.2-sol",
+    )
+    assert pinned == "gpt-6.2-sol"
+
+
+def test_models_cache_path_is_overridable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """CODEX_MODELS_CACHE selects the cache, and an explicit path argument wins over that variable."""
+    profiles = _frontier_profiles(tmp_path, "gpt-6.3-astra")
+    from_env = _models_cache(tmp_path / "env", ("gpt-6.2-astra",))
+    from_arg = _models_cache(tmp_path / "arg", ("gpt-6.3-astra",))
+    monkeypatch.setenv("CODEX_MODELS_CACHE", str(from_env))
+    assert resolve_codex_frontier_model(profiles) == "gpt-6.2-astra"
+    assert resolve_codex_frontier_model(profiles, cache_path=from_arg) == "gpt-6.3-astra"
 
 
 def test_sandbox_false_on_one_agent(tmp_path: Path) -> None:

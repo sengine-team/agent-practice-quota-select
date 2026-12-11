@@ -42,6 +42,7 @@ from agent_practice_quota_select.profiles import (
     load_efforts,
     load_profiles,
     load_strengths,
+    resolve_codex_frontier_model,
 )
 from agent_practice_quota_select.refresh import (
     COLLECTOR_TIMEOUT_SECONDS,
@@ -113,6 +114,7 @@ __all__ = [
     "load_profiles",
     "load_strengths",
     "pick_agent",
+    "resolve_codex_frontier_model",
     "run_collector",
     "score_agent",
     "score_all",

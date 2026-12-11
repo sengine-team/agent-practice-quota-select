@@ -3,15 +3,18 @@
 
 from __future__ import annotations
 
+import json
+import os
+import re
 import tomllib
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Literal, cast, get_args
 
 from agent_practice_quota_select.limits import AGENTS, SELECTABLE_AGENTS
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
     from agent_practice_quota_select.limits import Agent, SelectableAgent
 
@@ -78,6 +81,8 @@ OWN_FOLDER_FLAGS: Mapping[Agent, tuple[str, ...]] = {
 # so a failing agent is removed from the task's agents instead.
 CLAUDE_DENY_FLAGS = ("--disallowedTools", "Bash(rm:*)", "Bash(mv:*)", "Bash(find:*)")
 DEFAULT_MIN_LEFT_PCT = 3.0
+CODEX_MODELS_CACHE_ENV = "CODEX_MODELS_CACHE"
+_ASTRA_SLUG = re.compile(r"^gpt-(\d+(?:\.\d+)*)-astra$")
 
 
 class ProfileError(ValueError):
@@ -302,3 +307,83 @@ def load_efforts(path: Path) -> EffortMap:
             mapping[agent] = value_raw
         out[level] = mapping
     return out
+
+
+def codex_models_cache_path(cache_path: Path | None = None) -> Path:
+    """Return the Codex models cache: ``cache_path``, else ``CODEX_MODELS_CACHE``, else the home file."""
+    if cache_path is not None:
+        return cache_path
+    override = os.environ.get(CODEX_MODELS_CACHE_ENV, "")
+    if override:
+        return Path(override)
+    return Path.home() / ".codex" / "models_cache.json"
+
+
+def _parse_cache_slugs(text: str) -> list[str] | None:
+    """Return model slugs from cache JSON, or None when the text is not that document."""
+    try:
+        parsed = cast("object", json.loads(text))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(parsed, dict):
+        return None
+    models = cast("dict[str, object]", parsed).get("models")
+    if not isinstance(models, list):
+        return None
+    slugs: list[str] = []
+    for item in cast("list[object]", models):
+        if not isinstance(item, dict):
+            continue
+        slug = cast("dict[str, object]", item).get("slug")
+        if isinstance(slug, str):
+            slugs.append(slug)
+    return slugs
+
+
+def _slugs_from_cache(path: Path) -> list[str] | None:
+    """Return model slugs, or None when the cache is missing or unreadable."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+    return _parse_cache_slugs(text)
+
+
+def _highest_astra_slug(slugs: list[str]) -> str | None:
+    best_slug = ""
+    best_version: tuple[int, ...] = ()
+    found = False
+    for slug in slugs:
+        match = _ASTRA_SLUG.fullmatch(slug)
+        if match is None:
+            continue
+        version = tuple(int(part) for part in match.group(1).split("."))
+        if not found or version > best_version:
+            found = True
+            best_version = version
+            best_slug = slug
+    return best_slug if found else None
+
+
+def resolve_codex_frontier_model(
+    profiles: Path,
+    *,
+    cache_path: Path | None = None,
+    pinned_model: str | None = None,
+) -> str:
+    """Return the Codex frontier slug for ``profiles``.
+
+    An explicit ``pinned_model`` is returned unchanged. Otherwise the highest
+    ``gpt-<version>-astra`` slug in the models cache replaces ``strength.frontier.codex``.
+    The profiles value remains when that cache is missing, unreadable, or has no astra slugs.
+    """
+    if pinned_model:
+        return pinned_model
+    configured = load_strengths(profiles).get("frontier", {}).get("codex")
+    if not configured:
+        msg = "strength.frontier.codex is missing"
+        raise ProfileError(msg)
+    slugs = _slugs_from_cache(codex_models_cache_path(cache_path))
+    if slugs is None:
+        return configured
+    return _highest_astra_slug(slugs) or configured
