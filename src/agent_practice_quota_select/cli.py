@@ -18,9 +18,9 @@ from agent_practice_quota_select.limits import (
     UsageDirs,
     default_usage_dirs,
 )
-from agent_practice_quota_select.pick import pick_agent, score_all
+from agent_practice_quota_select.pick import pick_agent, pick_override, score_all
 from agent_practice_quota_select.profiles import DEFAULT_MIN_LEFT_PCT, ProfileError, Task, load_profiles
-from agent_practice_quota_select.refresh import run_collector
+from agent_practice_quota_select.refresh import inspect_override, run_collector
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -66,7 +66,7 @@ def _build_parser() -> argparse.ArgumentParser:
     pick.add_argument("--profiles", type=Path, default=None)
     pick.add_argument("--cache", type=Path, default=None)
     pick.add_argument("--no-refresh", action="store_true", help="skip refreshing stale limit collectors")
-    status = sub.add_parser("status", help="print one score line per agent")
+    status = sub.add_parser("status", help="print the active override or one score line per agent")
     status.add_argument("--cache", type=Path, default=None)
     status.add_argument("--no-refresh", action="store_true", help="skip refreshing stale limit collectors")
     return parser
@@ -103,12 +103,19 @@ def _cmd_pick(args: _Args, run: Callable[[QuotaAgent], None], now: datetime, bas
         return EXIT_BAD_PROFILES
     resolved = _resolve_usage_dirs(args.cache, base)
     collector = _noop_collector if args.no_refresh else run
-    result: Mapping[str, object] = pick_agent(task, resolved, now, collector)
+    override = inspect_override(args.cache)
+    result: Mapping[str, object] = (
+        pick_override(task, override) if override is not None else pick_agent(task, resolved, now, collector)
+    )
     sys.stdout.write(json.dumps(result) + "\n")
     return 0 if result["agent"] is not None else EXIT_NO_AGENT
 
 
 def _cmd_status(args: _Args, run: Callable[[QuotaAgent], None], now: datetime, base: UsageDirs | None) -> int:
+    override = inspect_override(args.cache)
+    if override is not None:
+        sys.stdout.write(override.reason + "\n")
+        return 0
     resolved = _resolve_usage_dirs(args.cache, base)
     collector = _noop_collector if args.no_refresh else run
     scores = score_all(SELECTABLE_AGENTS, resolved, now, DEFAULT_MIN_LEFT_PCT, collector)

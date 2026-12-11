@@ -1,13 +1,15 @@
 # Copyright 2026 ntwest
-"""Refresh stale limit files by running the collectors."""
+"""Read quota state from Agent Quota and refresh stale collector files."""
 
 from __future__ import annotations
 
+import json
 import shutil
 import subprocess
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, cast
 
-from agent_practice_quota_select.limits import load_limits
+from agent_practice_quota_select.limits import as_selectable_agent, load_limits
 from agent_practice_quota_select.score import score_agent
 
 if TYPE_CHECKING:
@@ -15,7 +17,7 @@ if TYPE_CHECKING:
     from datetime import datetime
     from pathlib import Path
 
-    from agent_practice_quota_select.limits import AgentLimits, QuotaAgent
+    from agent_practice_quota_select.limits import AgentLimits, QuotaAgent, SelectableAgent
 
 UPDATER_CMD = "omarchy-agent-usage-update"
 FALLBACK_UPDATER = "/usr/bin/omarchy-agent-usage-update"
@@ -28,7 +30,56 @@ COLLECTORS: Mapping[QuotaAgent, tuple[str, ...]] = {
     "copilot": (FALLBACK_UPDATER, "--force", "--limits-only", "copilot"),
 }
 COLLECTOR_TIMEOUT_SECONDS = 30
+INSPECT_TIMEOUT_SECONDS = 5
 _REFRESH_REASONS = frozenset({"stale", "no limits"})
+
+
+@dataclass(frozen=True)
+class QuotaOverride:
+    """The provider and optional model from an active override."""
+
+    agent: SelectableAgent
+    model: str | None
+
+    @property
+    def reason(self) -> str:
+        """Describe the selection without scoring the task."""
+        target = f"{self.agent} {self.model}" if self.model is not None else self.agent
+        return f"temporary quota override: {target}"
+
+
+def _parse_override(raw: object) -> QuotaOverride | None:
+    if not isinstance(raw, dict):
+        return None
+    fields = cast("dict[object, object]", raw)
+    if fields.get("active") is not True:
+        return None
+    agent = as_selectable_agent(fields.get("agent"))
+    model = fields.get("model")
+    if agent is None or (model is not None and not isinstance(model, str)):
+        return None
+    return QuotaOverride(agent, model)
+
+
+def inspect_override(cache: Path | None) -> QuotaOverride | None:
+    """Read the effective override without running Agent Quota's collectors."""
+    command = shutil.which("agent-quota")
+    if command is None:
+        return None
+    argv = [command, "override", "show", "--json", "--no-refresh"]
+    if cache is not None:
+        argv.extend(("--cache", str(cache)))
+    try:
+        result = subprocess.run(
+            argv,
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=INSPECT_TIMEOUT_SECONDS,
+        )
+        return _parse_override(cast("object", json.loads(result.stdout)))
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
 
 
 def _collector_argv(agent: QuotaAgent) -> tuple[str, ...]:

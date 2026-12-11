@@ -14,8 +14,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from datetime import datetime
 
-    from agent_practice_quota_select.limits import Agent, QuotaAgent, UsageDirs
+    from agent_practice_quota_select.limits import Agent, QuotaAgent, SelectableAgent, UsageDirs
     from agent_practice_quota_select.profiles import Task
+    from agent_practice_quota_select.refresh import QuotaOverride
 
 
 def score_all(
@@ -56,6 +57,36 @@ def _merge_choice(task_choice: ModelChoice, fallback: ModelChoice | None) -> Mod
     )
 
 
+def _pick_result(
+    task: Task,
+    agent: SelectableAgent,
+    choice: ModelChoice,
+    scores: list[object],
+    reason: str,
+) -> dict[str, object]:
+    return {
+        "agent": agent,
+        "kind": agent,
+        "flags": agent_flags(agent, choice, own_folder=task.launch_dir_cwd),
+        "model": choice.model,
+        "effort": choice.effort,
+        "task": task.name,
+        "cwd": str(task.cwd) if task.cwd is not None else None,
+        "prompt": str(task.prompt) if task.prompt is not None else None,
+        "sandbox": task.sandbox and choice.sandbox,
+        "scores": scores,
+        "reason": reason,
+    }
+
+
+def pick_override(task: Task, override: QuotaOverride) -> dict[str, object]:
+    """Apply an active override while retaining the task's launch settings."""
+    choice = task.models.get(override.agent, ModelChoice(None, None))
+    if override.model is not None:
+        choice = ModelChoice(override.model, choice.effort, choice.sandbox)
+    return _pick_result(task, override.agent, choice, [], override.reason)
+
+
 def pick_agent(
     task: Task,
     paths: UsageDirs,
@@ -74,19 +105,8 @@ def pick_agent(
     task_choice = task.models.get(chosen_agent, ModelChoice(None, None))
     fallback = default_choice(chosen_agent) if default_choice is not None else None
     choice = _merge_choice(task_choice, fallback)
-    return {
-        "agent": chosen_agent,
-        "kind": chosen_agent,
-        "flags": agent_flags(chosen_agent, choice, own_folder=task.launch_dir_cwd),
-        "model": choice.model,
-        "effort": choice.effort,
-        "task": task.name,
-        "cwd": str(task.cwd) if task.cwd is not None else None,
-        "prompt": str(task.prompt) if task.prompt is not None else None,
-        "sandbox": task.sandbox and choice.sandbox,
-        "scores": score_rows,
-        "reason": (
-            f"{chosen.agent}: {chosen.left_pct or 0.0:.0f}% left, "
-            f"{chosen.hours or 0.0:.1f}h to reset, score {chosen.value or 0.0:.2f}"
-        ),
-    }
+    reason = (
+        f"{chosen.agent}: {chosen.left_pct or 0.0:.0f}% left, "
+        f"{chosen.hours or 0.0:.1f}h to reset, score {chosen.value or 0.0:.2f}"
+    )
+    return _pick_result(task, chosen_agent, choice, score_rows, reason)

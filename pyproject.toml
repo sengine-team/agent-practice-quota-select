@@ -30,7 +30,7 @@ ignore = ["COM812", "D203", "D213", "E501", "ISC001"]
 "tests/*.py" = ["CPY001", "INP001", "PLR2004", "PT011", "S101", "S603"]
 "tests/conftest.py" = ["PLR0913"]
 "**/__init__.py" = ["CPY001", "F401"]
-# refresh runs the fixed omarchy-agent-usage-update argv without a shell.
+# refresh runs fixed quota commands without a shell.
 "src/agent_practice_quota_select/refresh.py" = ["S603"]
 
 [tool.basedpyright]

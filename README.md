@@ -47,11 +47,13 @@ Exit codes for `pick`:
 - `2`: profiles file could not be read or `--task` is unknown.
 - `3`: no agent qualified (JSON with `"agent": null` and per-agent skip reasons is still printed).
 
-Print a human-readable score table across all selectable agents:
+Print the active override or a human-readable score table across all selectable agents:
 
 ```sh
 agent-practice-quota-select status
 ```
+
+Both commands check for a temporary override through `agent-quota override show --json --no-refresh`. An active override supplies the provider and optional model before scoring. The pick keeps the task's launch settings and returns an empty `scores` list. Normal scoring resumes when Agent Quota reports the override inactive.
 
 ## Python library API
 
