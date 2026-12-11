@@ -177,23 +177,6 @@ checkout_root() {
 	printf '%s\n' "$root"
 }
 
-tool_is_installed() {
-	local listing
-	local list_status
-	local line
-	listing=$(uv tool list)
-	list_status=$?
-	if [[ $list_status -ne 0 ]]; then
-		return "$list_status"
-	fi
-	while IFS= read -r line; do
-		if [[ $line == "$tool_name" || $line == "$tool_name "* ]]; then
-			return 0
-		fi
-	done <<<"$listing"
-	return 1
-}
-
 install_tool() {
 	local root
 	local -a cmd=()
@@ -215,6 +198,8 @@ install_tool() {
 
 uninstall_tool() {
 	local status
+	local err
+	local not_installed
 	local -a cmd=()
 	cmd=(uv tool uninstall "$tool_name")
 	if [[ $dry_run -eq 1 ]]; then
@@ -222,19 +207,23 @@ uninstall_tool() {
 		return 0
 	fi
 	require_uv
-	if tool_is_installed; then
-		if ! "${cmd[@]}"; then
-			exit 1
-		fi
-		return 0
-	else
-		status=$?
-		if [[ $status -eq 1 ]]; then
-			printf '%s is not installed\n' "$tool_name"
-			return 0
-		fi
-		exit 1
+	status=0
+	# Send uv's stdout through, and keep its stderr for the not-installed check.
+	{
+		err=$("${cmd[@]}" 2>&1 1>&3) || status=$?
+	} 3>&1
+	if [[ -n $err ]]; then
+		printf '%s\n' "$err" >&2
 	fi
+	if [[ $status -eq 0 ]]; then
+		return 0
+	fi
+	not_installed="error: \`${tool_name}\` is not installed"
+	if [[ $err == "$not_installed" ]]; then
+		printf '%s is not installed\n' "$tool_name"
+		return 0
+	fi
+	exit 1
 }
 
 main() {

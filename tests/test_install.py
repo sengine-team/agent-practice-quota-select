@@ -30,9 +30,23 @@ if [ "${UV_EXIT:-0}" != 0 ]; then
         exit "$UV_EXIT"
     fi
 fi
-if [ "$1" = tool ] && [ "$2" = list ]; then
+if [ "$1" = tool ] && [ "$2" = uninstall ]; then
+    name=$3
+    found=0
     if [ -n "${UV_TOOL_LIST:-}" ]; then
-        printf '%s\\n' "$UV_TOOL_LIST"
+        saved_ifs=$IFS
+        IFS='
+'
+        for line in $UV_TOOL_LIST; do
+            case $line in
+            "$name" | "$name "*) found=1 ;;
+            esac
+        done
+        IFS=$saved_ifs
+    fi
+    if [ "$found" -eq 0 ]; then
+        printf 'error: `%s` is not installed\\n' "$name" >&2
+        exit 2
     fi
 fi
 """
@@ -265,16 +279,12 @@ def test_uninstall_is_idempotent_when_the_tool_is_absent(tmp_path: Path) -> None
         assert result.completed.returncode == 0
         assert NOTICE in result.completed.stdout
         assert f"{TOOL_NAME} is not installed" in result.completed.stdout
-        assert _log_lines(result.uv_log) == ["tool", "list"]
+        assert _log_lines(result.uv_log) == ["tool", "uninstall", TOOL_NAME]
         assert _log_lines(result.host_log) == []
-
-
-def test_uninstall_list_failure_exits_1(tmp_path: Path) -> None:
-    """A failing uv tool list is a runtime error and does not uninstall or call a host."""
-    result = _run(tmp_path, ["--uninstall"], RunSpec(extra_env={"UV_EXIT": "2", "UV_FAIL_CMD": "list"}))
-    assert result.completed.returncode == 1
-    assert _log_lines(result.uv_log) == ["tool", "list"]
-    assert _log_lines(result.host_log) == []
+    blank = _run(tmp_path / "blank", ["--uninstall"])
+    assert blank.completed.returncode == 0
+    assert f"{TOOL_NAME} is not installed" in blank.completed.stdout
+    assert _log_lines(blank.uv_log) == ["tool", "uninstall", TOOL_NAME]
 
 
 def test_uninstall_command_failure_exits_1(tmp_path: Path) -> None:
@@ -286,8 +296,9 @@ def test_uninstall_command_failure_exits_1(tmp_path: Path) -> None:
         RunSpec(extra_env={"UV_EXIT": "2", "UV_FAIL_CMD": "uninstall", "UV_TOOL_LIST": listing}),
     )
     assert result.completed.returncode == 1
-    assert _log_lines(result.uv_log) == ["tool", "list", "tool", "uninstall", TOOL_NAME]
+    assert _log_lines(result.uv_log) == ["tool", "uninstall", TOOL_NAME]
     assert _log_lines(result.host_log) == []
+    assert "is not installed" not in result.completed.stdout
 
 
 def test_uninstall_removes_only_this_tool(tmp_path: Path) -> None:
@@ -296,7 +307,7 @@ def test_uninstall_removes_only_this_tool(tmp_path: Path) -> None:
     result = _run(tmp_path, ["--uninstall"], RunSpec(extra_env={"UV_TOOL_LIST": listing}))
     assert result.completed.returncode == 0
     assert NOTICE in result.completed.stdout
-    assert _log_lines(result.uv_log) == ["tool", "list", "tool", "uninstall", TOOL_NAME]
+    assert _log_lines(result.uv_log) == ["tool", "uninstall", TOOL_NAME]
     assert _log_lines(result.host_log) == []
 
 
