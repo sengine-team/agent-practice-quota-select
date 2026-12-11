@@ -78,12 +78,12 @@ Callers can import the quota picker directly without coupling to filesystem layo
 - `agent_practice_quota_select.limits`: `UsageDirs`, `DefaultUsageDirs`, `default_usage_dirs`, `load_limits`, `Limit`, `AgentLimits`, `QuotaAgent`, `SelectableAgent`, `Agent`.
 - `agent_practice_quota_select.score`: `Score`, `score_agent`, `choose`.
 - `agent_practice_quota_select.refresh`: `ensure_fresh`, `run_collector`.
-- `agent_practice_quota_select.profiles`: `Task`, `ModelChoice`, `ProfileError`, `agent_flags`, `load_profiles`, `load_strengths`, `load_efforts`, `resolve_codex_frontier_model`.
+- `agent_practice_quota_select.profiles`: `Task`, `ModelChoice`, `ProfileError`, `agent_flags`, `load_profiles`, `load_strengths`, `load_efforts`, `resolve_configured_model`, `resolve_strength_models`, `resolve_codex_frontier_model`.
 - `agent_practice_quota_select.pick`: `score_all`, `pick_agent`.
 
-`resolve_codex_frontier_model(profiles)` reads `~/.codex/models_cache.json` and returns the higher of that file's best `gpt-<version>-astra` slug and `strength.frontier.codex`. Versions compare as number tuples, so `gpt-6.3-astra` ranks above `gpt-6.2-astra`, which ranks above `gpt-6-astra`. A newer cache entry replaces an older profiles default. A stale cache that only lists an older slug does not.
+`resolve_configured_model(agent, configured)` reads that agent's local models cache and returns the higher same-family slug of the cache and `configured`. Versions compare as number tuples. A newer cache entry replaces an older profiles default. A stale cache that only lists an older slug does not. `resolve_strength_models` applies that rule to every strength tier. `resolve_codex_frontier_model(profiles)` applies it to `strength.frontier.codex`.
 
-Pass `cache_path`, or set `CODEX_MODELS_CACHE`, to read a different file. A missing, unreadable, or astra-free cache keeps the profiles value. Pass `pinned_model` to keep an explicit model.
+Pass `cache_path`, or set `CODEX_MODELS_CACHE`, `CLAUDE_MODELS_CACHE`, `GROK_MODELS_CACHE`, or `AGY_MODELS_CACHE`, to read a different file. The default files are `~/.codex/models_cache.json`, `~/.claude/models_cache.json`, `~/.grok/models_cache.json`, and `~/.gemini/models_cache.json`. A missing or unreadable cache, or a slug the agent does not parse, keeps the profiles value. Pass `pinned_model` to keep an explicit model. A cache may list `models` as slug records or as a map whose keys are slugs.
 
 ## Development checks
 

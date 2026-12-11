@@ -68,21 +68,22 @@ MODEL_FLAGS: Mapping[Agent, str] = {
     "grok": "-m",
     "agy": "--model",
 }
-# Added only for a task that starts in its own launch folder, which no one has trusted yet and which
-# holds nothing but the launch's own files. Grok trusts that folder, so its hooks run there;
-# Codex runs its enabled hooks without the hook-review prompt. Claude and agy have no such flag.
+# Own-folder launches: Codex bypasses hook trust, Grok passes --trust, and Claude and agy have no flag.
 OWN_FOLDER_FLAGS: Mapping[Agent, tuple[str, ...]] = {
     "claude": (),
     "codex": ("--dangerously-bypass-hook-trust",),
     "grok": ("--trust",),
     "agy": (),
 }
-# Claude without a working sandbox may not run rm, mv or find. Other agents have no deny flag,
-# so a failing agent is removed from the task's agents instead.
+# Claude without a sandbox may not run rm, mv, or find. Other agents are dropped from the task instead.
 CLAUDE_DENY_FLAGS = ("--disallowedTools", "Bash(rm:*)", "Bash(mv:*)", "Bash(find:*)")
 DEFAULT_MIN_LEFT_PCT = 3.0
-CODEX_MODELS_CACHE_ENV = "CODEX_MODELS_CACHE"
-_ASTRA_SLUG = re.compile(r"^gpt-(\d+(?:\.\d+)*)-astra$")
+_MODEL_CACHE: dict[str, tuple[str, str, re.Pattern[str]]] = {
+    "codex": ("CODEX_MODELS_CACHE", ".codex", re.compile(r"^gpt-(\d+(?:\.\d+)*)-([a-z]+)$")),
+    "claude": ("CLAUDE_MODELS_CACHE", ".claude", re.compile(r"^claude-([a-z]+)-(\d+(?:-\d+)*)$")),
+    "grok": ("GROK_MODELS_CACHE", ".grok", re.compile(r"^grok-(\d+(?:\.\d+)*)(?:-([a-z0-9]+(?:-[a-z0-9]+)*))?$")),
+    "agy": ("AGY_MODELS_CACHE", ".gemini", re.compile(r"^gemini-(\d+(?:[.-]\d+)*)-([a-z]+(?:-[a-z]+)*)$")),
+}
 
 
 class ProfileError(ValueError):
@@ -100,11 +101,7 @@ class ModelChoice:
 
 @dataclass(frozen=True)
 class Task:
-    """One named task and the agents that may run it.
-
-    ``launch_dir_cwd`` starts the agent in the launch's own folder, ``<state>/launch-<ts>/``,
-    instead of a fixed ``cwd``.
-    """
+    """One named task; ``launch_dir_cwd`` starts in the launch folder instead of a fixed ``cwd``."""
 
     name: str
     agents: tuple[Agent, ...]
@@ -123,11 +120,7 @@ def agent_flags(
     own_folder: bool = False,
     permissions: Permissions = "yolo",
 ) -> list[str]:
-    """Return launch flags for ``agent``.
-
-    They are the permission flags (defaulting to yolo for task launches), then ``OWN_FOLDER_FLAGS``
-    when ``own_folder``, then model and effort, then Claude's deny rules when unsandboxed.
-    """
+    """Return permission flags, then own-folder, model, and effort flags, then Claude deny rules when unsandboxed."""
     flags = list(PERMISSION_FLAGS[permissions][agent])
     if own_folder:
         flags += OWN_FOLDER_FLAGS[agent]
@@ -168,27 +161,11 @@ def _opt_bool(table: Mapping[str, object], key: str, where: str, *, default: boo
     return value
 
 
-def _agent(name: object, where: str) -> Agent:
-    for agent in AGENTS:
-        if name == agent:
-            return agent
-    msg = f"{where}: unknown agent {name!r}"
-    raise ProfileError(msg)
-
-
-def _selectable_agent(name: object, where: str) -> SelectableAgent:
-    for agent in SELECTABLE_AGENTS:
-        if name == agent:
-            return agent
-    msg = f"{where}: unknown selectable agent {name!r}"
-    raise ProfileError(msg)
-
-
-def _strength(name: object, where: str) -> Strength:
-    for tier in STRENGTHS:
-        if name == tier:
-            return tier
-    msg = f"{where}: unknown strength {name!r}"
+def _named[Choice](name: object, options: tuple[Choice, ...], where: str, kind: str) -> Choice:
+    for option in options:
+        if name == option:
+            return option
+    msg = f"{where}: unknown {kind} {name!r}"
     raise ProfileError(msg)
 
 
@@ -197,7 +174,7 @@ def _parse_agents(raw: object, where: str) -> tuple[Agent, ...]:
         msg = f"{where}.agents must be a non-empty list"
         raise ProfileError(msg)
     items = cast("list[object]", raw)
-    return tuple(_agent(item, f"{where}.agents") for item in items)
+    return tuple(cast("Agent", _named(item, AGENTS, f"{where}.agents", "agent")) for item in items)
 
 
 def _parse_models(raw: object, where: str) -> dict[Agent, ModelChoice]:
@@ -205,7 +182,7 @@ def _parse_models(raw: object, where: str) -> dict[Agent, ModelChoice]:
     if raw is None:
         return models
     for name, value in _table(raw, f"{where}.models").items():
-        agent = _agent(name, f"{where}.models")
+        agent = cast("Agent", _named(name, AGENTS, f"{where}.models", "agent"))
         entry = _table(value, f"{where}.models.{name}")
         models[agent] = ModelChoice(
             model=_opt_str(entry, "model", f"{where}.models.{name}"),
@@ -259,14 +236,6 @@ def load_profiles(path: Path) -> dict[str, Task]:
     return {name: _parse_task(name, raw, base) for name, raw in tasks.items()}
 
 
-def _effort(name: object, where: str) -> Effort:
-    for level in EFFORTS:
-        if name == level:
-            return level
-    msg = f"{where}: unknown effort {name!r}"
-    raise ProfileError(msg)
-
-
 def load_strengths(path: Path) -> StrengthMap:
     """Load ``[strength.<tier>]`` model maps from ``path``; returns empty dict when absent."""
     doc = _read_profiles_doc(path)
@@ -275,11 +244,11 @@ def load_strengths(path: Path) -> StrengthMap:
         return {}
     out: StrengthMap = {}
     for tier_name, tier_raw in _table(raw_strength, "strength").items():
-        tier = _strength(tier_name, "strength")
+        tier = cast("Strength", _named(tier_name, STRENGTHS, "strength", "strength"))
         tier_table = _table(tier_raw, f"strength.{tier_name}")
         mapping: dict[SelectableAgent, str] = {}
         for agent_name, model_raw in tier_table.items():
-            agent = _selectable_agent(agent_name, f"strength.{tier_name}")
+            agent = cast("SelectableAgent", _named(agent_name, SELECTABLE_AGENTS, f"strength.{tier_name}", "agent"))
             if not isinstance(model_raw, str) or not model_raw:
                 msg = f"strength.{tier_name}.{agent_name} must be a non-empty string"
                 raise ProfileError(msg)
@@ -296,11 +265,11 @@ def load_efforts(path: Path) -> EffortMap:
         return {}
     out: EffortMap = {}
     for level_name, level_raw in _table(raw_effort, "effort").items():
-        level = _effort(level_name, "effort")
+        level = cast("Effort", _named(level_name, EFFORTS, "effort", "effort"))
         level_table = _table(level_raw, f"effort.{level_name}")
         mapping: dict[SelectableAgent, str] = {}
         for agent_name, value_raw in level_table.items():
-            agent = _selectable_agent(agent_name, f"effort.{level_name}")
+            agent = cast("SelectableAgent", _named(agent_name, SELECTABLE_AGENTS, f"effort.{level_name}", "agent"))
             if not isinstance(value_raw, str) or not value_raw:
                 msg = f"effort.{level_name}.{agent_name} must be a non-empty string"
                 raise ProfileError(msg)
@@ -309,18 +278,16 @@ def load_efforts(path: Path) -> EffortMap:
     return out
 
 
-def codex_models_cache_path(cache_path: Path | None = None) -> Path:
-    """Return the Codex models cache: ``cache_path``, else ``CODEX_MODELS_CACHE``, else the home file."""
+def _cache_path(agent: str, cache_path: Path | None) -> Path:
     if cache_path is not None:
         return cache_path
-    override = os.environ.get(CODEX_MODELS_CACHE_ENV, "")
-    if override:
-        return Path(override)
-    return Path.home() / ".codex" / "models_cache.json"
+    spec = _MODEL_CACHE.get(agent)
+    override = os.environ.get(spec[0], "") if spec is not None else ""
+    directory = spec[1] if spec is not None else f".{agent}"
+    return Path(override) if override else Path.home() / directory / "models_cache.json"
 
 
 def _parse_cache_slugs(text: str) -> list[str] | None:
-    """Return model slugs from cache JSON, or None when the text is not that document."""
     try:
         parsed = cast("object", json.loads(text))
     except json.JSONDecodeError:
@@ -328,16 +295,15 @@ def _parse_cache_slugs(text: str) -> list[str] | None:
     if not isinstance(parsed, dict):
         return None
     models = cast("dict[str, object]", parsed).get("models")
+    if isinstance(models, dict):
+        return list(cast("dict[str, object]", models))
     if not isinstance(models, list):
         return None
-    slugs: list[str] = []
-    for item in cast("list[object]", models):
-        if not isinstance(item, dict):
-            continue
-        slug = cast("dict[str, object]", item).get("slug")
-        if isinstance(slug, str):
-            slugs.append(slug)
-    return slugs
+    return [
+        slug
+        for item in cast("list[object]", models)
+        if isinstance(item, dict) and isinstance(slug := cast("dict[str, object]", item).get("slug"), str)
+    ]
 
 
 def _slugs_from_cache(path: Path) -> list[str] | None:
@@ -349,20 +315,59 @@ def _slugs_from_cache(path: Path) -> list[str] | None:
     return _parse_cache_slugs(text)
 
 
-def _highest_astra_slug(slugs: list[str]) -> str | None:
-    best_slug = ""
-    best_version: tuple[int, ...] = ()
-    found = False
+def _rank(agent: str, slug: str) -> tuple[str, tuple[int, ...]] | None:
+    spec = _MODEL_CACHE.get(agent)
+    match = None if spec is None else spec[2].fullmatch(slug)
+    if match is None:
+        return None
+    version_text, family = match.group(1), match.group(2) or ""
+    if agent == "claude":
+        version_text, family = family, version_text
+    return family, tuple(int(part) for part in re.split(r"[.-]", version_text))
+
+
+def _best_slug(agent: str, configured: str, slugs: list[str]) -> str:
+    base = _rank(agent, configured)
+    if base is None:
+        return configured
+    best, best_version = configured, base[1]
     for slug in slugs:
-        match = _ASTRA_SLUG.fullmatch(slug)
-        if match is None:
-            continue
-        version = tuple(int(part) for part in match.group(1).split("."))
-        if not found or version > best_version:
-            found = True
-            best_version = version
-            best_slug = slug
-    return best_slug if found else None
+        found = _rank(agent, slug)
+        if found is not None and found[0] == base[0] and found[1] > best_version:
+            best, best_version = slug, found[1]
+    return best
+
+
+def resolve_configured_model(
+    agent: str,
+    configured: str,
+    cache_path: Path | None = None,
+    *,
+    pinned_model: str | None = None,
+) -> str:
+    """Return the pin, or the higher same-family slug of the local cache and ``configured``."""
+    if pinned_model:
+        return pinned_model
+    slugs = _slugs_from_cache(_cache_path(agent, cache_path))
+    return configured if slugs is None else _best_slug(agent, configured, slugs)
+
+
+def resolve_strength_models(
+    strengths: StrengthMap,
+    *,
+    caches: Mapping[str, Path] | None = None,
+    pins: Mapping[str, str] | None = None,
+) -> StrengthMap:
+    """Raise each strength model to the newest same-family slug in that agent's cache."""
+    paths = cast("Mapping[str, Path]", {} if caches is None else caches)
+    pinned = cast("Mapping[str, str]", {} if pins is None else pins)
+    return {
+        tier: {
+            agent: resolve_configured_model(agent, model, paths.get(agent), pinned_model=pinned.get(agent))
+            for agent, model in models.items()
+        }
+        for tier, models in strengths.items()
+    }
 
 
 def resolve_codex_frontier_model(
@@ -371,19 +376,11 @@ def resolve_codex_frontier_model(
     cache_path: Path | None = None,
     pinned_model: str | None = None,
 ) -> str:
-    """Return the Codex frontier slug for ``profiles``.
-
-    An explicit ``pinned_model`` is returned unchanged. Otherwise the higher
-    ``gpt-<version>-astra`` slug of the models cache and ``strength.frontier.codex`` wins.
-    The profiles value remains when that cache is missing, unreadable, or has no astra slugs.
-    """
+    """Return the higher Codex frontier slug of the cache and ``strength.frontier.codex``."""
     if pinned_model:
         return pinned_model
     configured = load_strengths(profiles).get("frontier", {}).get("codex")
     if not configured:
         msg = "strength.frontier.codex is missing"
         raise ProfileError(msg)
-    slugs = _slugs_from_cache(codex_models_cache_path(cache_path))
-    if slugs is None:
-        return configured
-    return _highest_astra_slug([configured, *slugs]) or configured
+    return resolve_configured_model("codex", configured, cache_path=cache_path)
