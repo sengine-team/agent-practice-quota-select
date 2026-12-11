@@ -88,7 +88,7 @@ def test_shipped_profiles_load() -> None:
     assert knowledge.models["agy"] == ModelChoice("gemini-4-neon-high", None)
 
     strengths = load_strengths(DEFAULT_PROFILES)
-    assert strengths["frontier"]["codex"] == "gpt-6.2-astra"
+    assert strengths["frontier"]["codex"] == "gpt-6.3-astra"
     assert strengths["balanced"]["agy"] == "gemini-4-neon-medium"
 
     efforts = load_efforts(DEFAULT_PROFILES)

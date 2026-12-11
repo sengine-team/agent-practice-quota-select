@@ -19,7 +19,7 @@ agy = "gemini-4-neon-high"
 
 [strength.frontier]
 claude = "claude-fable-5-2"
-codex = "gpt-6.2-astra"
+codex = "gpt-6.3-astra"
 grok = "grok-4.7"
 agy = "gemini-4-carbon-high"
 
