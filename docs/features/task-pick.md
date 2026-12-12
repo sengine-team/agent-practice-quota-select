@@ -42,6 +42,6 @@ A valid task is required even with an override.
 
 An active provider can win outside the task’s candidate list unless `--exclude` names that provider, in which case selection falls back to normal scoring for the remaining candidates.
 
-`--strength` and `--effort` fill only a model or effort the task left unset. A task model, a task effort, and an override model stay as written. The effort value is the native string in `[effort.<level>]` for the selected agent (`--effort` for Claude and Agy, `-c model_reasoning_effort=` for Codex, `--reasoning-effort` for Grok), and the model is that agent’s autodetected strength slug.
+`--strength` and `--effort` fill only a model or effort the task left unset. A task model, a task effort, and an override model stay as written. The effort value is the native string in `[effort.<level>]` for the selected agent (`--effort` for Claude and Agy, `-c model_reasoning_effort=` for Codex, `--reasoning-effort` for Grok), and the model is that agent’s autodetected strength slug. Every Grok strength tier and every pinned Grok task model is `grok-4.7`. Cache upgrades keep the unsuffixed `grok-*` slug and ignore `-build-fast` names and older versions.
 
 Use `--cache DIR --no-refresh` for recorded inputs. The CLI still checks Agent Quota for an override.

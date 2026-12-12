@@ -30,23 +30,17 @@ def test_load_limits_reads_real_shape(tmp_path: Path) -> None:
     write_limits(tmp_path, "claude", used=0.89, resets=NOW + timedelta(hours=5), fetched=NOW, title="T")
     loaded = load_limits(tmp_path, "claude")
     assert loaded is not None
-    assert loaded.agent == "claude"
-    assert loaded.fetched_at == NOW
-    assert loaded.limits[0].used == 0.89
-    assert loaded.limits[0].resets_at == NOW + timedelta(hours=5)
-    assert loaded.limits[0].title == "T"
+    assert (loaded.agent, loaded.fetched_at, loaded.limits[0].used) == ("claude", NOW, 0.89)
+    assert (loaded.limits[0].resets_at, loaded.limits[0].title) == (NOW + timedelta(hours=5), "T")
 
 
 def test_load_limits_missing_empty_invalid(tmp_path: Path) -> None:
     """Missing, empty and malformed files all give None."""
-    assert load_limits(tmp_path, "codex") is None
     path = tmp_path / "codex-limits.json"
-    path.write_text("", encoding="utf-8")
     assert load_limits(tmp_path, "codex") is None
-    path.write_text("{", encoding="utf-8")
-    assert load_limits(tmp_path, "codex") is None
-    path.write_text('{"fetchedAtMs": 1, "limits": [{"label": 3}]}', encoding="utf-8")
-    assert load_limits(tmp_path, "codex") is None
+    for text in ("", "{", '{"fetchedAtMs": 1, "limits": [{"label": 3}]}'):
+        path.write_text(text, encoding="utf-8")
+        assert load_limits(tmp_path, "codex") is None
 
 
 @pytest.mark.parametrize("bad", ["NaN", "Infinity", "-Infinity"])

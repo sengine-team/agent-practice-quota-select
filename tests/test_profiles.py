@@ -74,18 +74,20 @@ def test_shipped_profiles_load() -> None:
     for expected in ("oversee", "build", "investigate", "review", "notification", "knowledge-review", "research"):
         assert expected in tasks
         assert tasks[expected].agents == ("claude", "codex", "grok", "agy")
+        assert (choice := tasks[expected].models.get("grok")) is None or choice.model == "grok-4.7"
     knowledge = tasks["knowledge-review"]
     assert knowledge.models["claude"] == ModelChoice("claude-opus-5-5", None)
     assert knowledge.models["codex"] == ModelChoice("gpt-6.2-sol", "medium")
+    assert knowledge.models["grok"] == ModelChoice("grok-4.7", None)
     assert knowledge.models["agy"] == ModelChoice("gemini-4-neon-high", None)
+    assert tasks["build"].models["grok"] == ModelChoice("grok-4.7", None)
 
     strengths = prof.load_strengths(DEFAULT_PROFILES)
-    assert strengths["frontier"]["codex"] == "gpt-6.3-astra"
-    assert strengths["balanced"]["agy"] == "gemini-4-neon-medium"
+    assert (strengths["frontier"]["codex"], strengths["balanced"]["agy"]) == ("gpt-6.3-astra", "gemini-4-neon-medium")
+    assert {strengths[tier]["grok"] for tier in prof.STRENGTHS} == {"grok-4.7"}
 
     efforts = prof.load_efforts(DEFAULT_PROFILES)
-    assert efforts["high"]["claude"] == "high"
-    assert efforts["xhigh"]["codex"] == "xhigh"
+    assert (efforts["high"]["claude"], efforts["xhigh"]["codex"]) == ("high", "xhigh")
 
 
 @pytest.mark.parametrize(
@@ -129,8 +131,8 @@ def _models_cache(directory: Path, slugs: tuple[str, ...], *, as_dict: bool = Fa
         ("claude", "claude-haiku-5-9", ("claude-haiku-5-10", "claude-haiku-5-9"), "claude-haiku-5-10"),
         ("agy", "gemini-4-neon-medium", ("gemini-4.5-neon-medium", "gemini-5-carbon-high"), "gemini-4.5-neon-medium"),
         ("agy", "gemini-4-carbon-high", ("gemini-3-carbon-high", "gemini-5-flash"), "gemini-4-carbon-high"),
-        ("grok", "grok-4.7", ("grok-4.8", "grok-4.8-build-fast"), "grok-4.8"),
-        ("grok", "grok-4.7-build-fast", ("grok-4.8", "grok-4.8-build-fast"), "grok-4.8-build-fast"),
+        ("grok", "grok-4.7", ("grok-4.6", "grok-4.8", "grok-4.8-build-fast", "gpt-6.3-astra"), "grok-4.8"),
+        ("grok", "grok-4.7", ("grok-4.6", "grok-4.7-build-fast", "grok-4.8-build-fast"), "grok-4.7"),
     ],
 )
 def test_same_family_rank(tmp_path: Path, agent: str, configured: str, slugs: tuple[str, ...], expected: str) -> None:
@@ -171,9 +173,12 @@ def test_strength_map_and_codex_frontier(tmp_path: Path) -> None:
         prof.load_strengths(DEFAULT_PROFILES), caches=caches, pins={"agy": "kept-pin"}
     )
     assert resolved["fast"]["codex"] == "gpt-6.4-terra"
-    assert resolved["balanced"]["grok"] == "grok-4.8"
+    assert {resolved[tier]["grok"] for tier in prof.STRENGTHS} == {"grok-4.8"}
     assert resolved["fast"]["claude"] == "claude-haiku-5-5"
     assert resolved["frontier"]["agy"] == "kept-pin"
+    stale_grok = _models_cache(tmp_path / "stale-grok", ("grok-4.6", "grok-4.8-build-fast"), as_dict=True)
+    kept = prof.resolve_strength_models(prof.load_strengths(DEFAULT_PROFILES), caches={"grok": stale_grok})
+    assert {kept[tier]["grok"] for tier in prof.STRENGTHS} == {"grok-4.7"}
 
 
 def test_inspect_model_cache_reports_ok_missing_and_invalid(tmp_path: Path) -> None:
@@ -184,10 +189,8 @@ def test_inspect_model_cache_reports_ok_missing_and_invalid(tmp_path: Path) -> N
     folder = tmp_path / "dir"
     folder.mkdir()
     missing = tmp_path / "absent.json"
-    assert prof.inspect_model_cache("codex", valid) == (valid, "ok", 2)
-    assert prof.inspect_model_cache("codex", missing) == (missing, "missing", 0)
-    assert prof.inspect_model_cache("codex", corrupt) == (corrupt, "invalid", 0)
-    assert prof.inspect_model_cache("codex", folder) == (folder, "invalid", 0)
+    got = [prof.inspect_model_cache("codex", path) for path in (valid, missing, corrupt, folder)]
+    assert got == [(valid, "ok", 2), (missing, "missing", 0), (corrupt, "invalid", 0), (folder, "invalid", 0)]
 
 
 def test_sandbox_false_on_one_agent(tmp_path: Path) -> None:

@@ -2,7 +2,7 @@
 [strength.fast]
 claude = "claude-haiku-5-5"
 codex = "gpt-6.1-terra"
-grok = "grok-4.7-build-fast"
+grok = "grok-4.7"
 agy = "gemini-4-hydrogen-medium"
 
 [strength.balanced]

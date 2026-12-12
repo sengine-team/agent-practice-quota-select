@@ -104,9 +104,7 @@ def test_agy_cache_limits_score_with_weekly_and_session_titles(tmp_path: Path) -
     assert loaded is not None
     score = score_agent(loaded, "agy", NOW, 3.0)
     assert score.skipped is None
-    assert score.left_pct == pytest.approx(90.0)
-    assert score.hours == pytest.approx(10.0)
-    assert score.value == pytest.approx(9.0)
+    assert (score.left_pct, score.hours, score.value) == (pytest.approx(90.0), pytest.approx(10.0), pytest.approx(9.0))
     assert score.resets_at == NOW + timedelta(hours=10.0)
 
 
