@@ -37,10 +37,9 @@ For documentation edits, use an Agent Practice Docs release whose
 
 Check help, a planned install, a planned uninstall, and a rejected option.
 
-Run the executable with only Bash on its search path. This exercises the installer shebang and verifies that planning works without uv.
+Run the executable with a command path that does not contain uv. The script is POSIX sh and does not need Bash.
 
 ```bash
-ln -s "$(type -P bash)" "$scratch/bin/bash"
 .venv/bin/python - <<'PY'
 import os
 import subprocess
@@ -64,10 +63,7 @@ assert help_proc.stdout.splitlines()[0].startswith("Usage: ./install.sh")
 
 dry = invoke("feat.install-dry-run", 0, "--dry-run")
 dry_lines = dry.stdout.splitlines()
-quoted_root = subprocess.check_output(
-    ["bash", "-c", 'printf "%q" "$1"', "bash", str(root)], env=env, text=True
-)
-assert dry_lines == ["CLI-only, no host plugin", f"uv tool install --reinstall {quoted_root}"]
+assert dry_lines == ["CLI-only, no host plugin", f"uv tool install --reinstall {root}"]
 
 plan = invoke("feat.install-uninstall-plan", 0, "--dry-run", "--uninstall")
 plan_lines = plan.stdout.splitlines()

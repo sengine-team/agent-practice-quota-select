@@ -83,8 +83,8 @@ models.codex = { model = "gpt-6.2-sol", effort = "medium" }
 models.grok = { model = "grok-4.7" }
 models.agy = { model = "gemini-4-neon-high" }
 
-# Carbon for research. Frontier coding stays on Neon above.
+# Research uses Neon, the same family as the other agy tiers.
 [tasks.research]
 agents = ["claude", "codex", "grok", "agy"]
 min_left_pct = 3
-models.agy = { model = "gemini-4-carbon-high" }
+models.agy = { model = "gemini-4-neon-high" }

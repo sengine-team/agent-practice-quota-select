@@ -55,10 +55,18 @@ jobs:
         with:
           just-version: "1.59.0"
 
-      - name: Install dash
+      - name: Install dash and busybox
         if: runner.os == 'macOS'
-        run: brew install dash
+        run: brew install dash busybox
 
-      - name: Bash installer tests
+      - name: Install busybox
+        if: runner.os == 'Linux'
+        run: |
+          if ! command -v busybox >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y busybox-static
+          fi
+
+      - name: Installer tests
         if: runner.os != 'Windows'
         run: uv run --locked pytest tests/test_install.py

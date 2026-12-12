@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -61,22 +62,27 @@ def _parse_override(raw: object) -> QuotaOverride | None:
     return QuotaOverride(agent, model)
 
 
+def _run_override(command: str, cache: Path | None) -> subprocess.CompletedProcess[str]:
+    """Run agent-quota override show. Windows batch shims go through cmd.exe."""
+    argv = [command, "override", "show", "--json", "--no-refresh"]
+    if cache is not None:
+        argv.extend(("--cache", str(cache)))
+    # CreateProcess cannot run a .cmd file, so pass one command line and let cmd see the quotes once.
+    run_args: list[str] | str = argv
+    if os.name == "nt" and command.lower().endswith((".cmd", ".bat")):
+        system_root = os.environ.get("SYSTEMROOT", r"C:\Windows")
+        comspec = os.environ.get("COMSPEC", system_root + r"\System32\cmd.exe")
+        run_args = f'{comspec} /d /s /c "{subprocess.list2cmdline(argv)}"'
+    return subprocess.run(run_args, check=True, capture_output=True, text=True, timeout=INSPECT_TIMEOUT_SECONDS)
+
+
 def inspect_override(cache: Path | None) -> QuotaOverride | None:
     """Read the effective override without running Agent Quota's collectors."""
     command = shutil.which("agent-quota")
     if command is None:
         return None
-    argv = [command, "override", "show", "--json", "--no-refresh"]
-    if cache is not None:
-        argv.extend(("--cache", str(cache)))
     try:
-        result = subprocess.run(
-            argv,
-            check=True,
-            capture_output=True,
-            text=True,
-            timeout=INSPECT_TIMEOUT_SECONDS,
-        )
+        result = _run_override(command, cache)
         return _parse_override(cast("object", json.loads(result.stdout)))
     except (OSError, subprocess.SubprocessError, ValueError):
         return None

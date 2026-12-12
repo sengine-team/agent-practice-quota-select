@@ -71,7 +71,7 @@ Print the active override or a human-readable score table across all selectable 
 agent-practice-quota-select status
 ```
 
-Both commands check for a temporary override through `agent-quota override show --json --no-refresh`. An active override supplies the provider and optional model before scoring. The pick keeps the task's launch settings and returns an empty `scores` list. Normal scoring resumes when Agent Quota reports the override inactive. A task model, a task effort, and an override model stay as written when `--strength` or `--effort` is set. Frontier agy is `gemini-4-neon-high`. The `research` task pins agy to `gemini-4-carbon-high`.
+Both commands check for a temporary override through `agent-quota override show --json --no-refresh`. An active override supplies the provider and optional model before scoring. The pick keeps the task's launch settings and returns an empty `scores` list. Normal scoring resumes when Agent Quota reports the override inactive. A task model, a task effort, and an override model stay as written when `--strength` or `--effort` is set. Frontier agy is `gemini-4-neon-high`. The `research` task pins agy to `gemini-4-neon-high`.
 
 ## Python library API
 

@@ -1,20 +1,11 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Copyright 2026 ntwest
-# shellcheck shell=bash
-# Strict options come before any other command. A POSIX shell still reaches the re-exec below.
-set -euo pipefail
+# POSIX sh: macOS /bin/sh, dash, and ash run this without Bash.
+set -eu
 unset CDPATH
-if [ -z "${BASH_VERSION:-}" ]; then
-	if command -v bash >/dev/null 2>&1; then
-		exec bash "$0" "$@"
-	fi
-	printf '%s\n' "bash is required to run install.sh" >&2
-	exit 1
-fi
-shopt -s inherit_errexit
 
-readonly tool_name="agent-practice-quota-select"
-readonly notice="CLI-only, no host plugin"
+tool_name="agent-practice-quota-select"
+notice="CLI-only, no host plugin"
 
 editable=0
 dry_run=0
@@ -43,35 +34,41 @@ die_usage() {
 }
 
 append_host() {
-	local token=$1
-	if [[ -z $token ]]; then
+	token=$1
+	if [ -z "$token" ]; then
 		die_usage "empty host in --host list"
 	fi
-	if [[ -n $host_list ]]; then
-		host_list="${host_list}"$'\n'"${token}"
+	if [ -n "$host_list" ]; then
+		host_list="${host_list}
+${token}"
 	else
 		host_list=$token
 	fi
 }
 
 add_host_csv() {
-	local value=$1
-	local rest
-	local part
-	if [[ -z $value ]]; then
+	value=$1
+	rest=$value
+	if [ -z "$value" ]; then
 		die_usage "missing value for --host"
 	fi
-	rest=$value
-	while [[ $rest == *,* ]]; do
-		part=${rest%%,*}
-		rest=${rest#*,}
-		append_host "$part"
+	while :; do
+		case $rest in
+		*,*)
+			part=${rest%%,*}
+			rest=${rest#*,}
+			append_host "$part"
+			;;
+		*)
+			append_host "$rest"
+			break
+			;;
+		esac
 	done
-	append_host "$rest"
 }
 
 parse_args() {
-	while [[ $# -gt 0 ]]; do
+	while [ "$#" -gt 0 ]; do
 		case $1 in
 		-h | --help)
 			usage
@@ -90,7 +87,7 @@ parse_args() {
 			append_host none
 			;;
 		--host)
-			if [[ $# -lt 2 ]]; then
+			if [ "$#" -lt 2 ]; then
 				die_usage "missing value for --host"
 			fi
 			shift
@@ -116,42 +113,85 @@ parse_args() {
 }
 
 validate_hosts() {
-	local token
-	local saw_auto=0
-	local saw_all=0
-	local saw_none=0
-	local saw_specific=0
-	local mode_count
-	if [[ -z $host_list ]]; then
-		host_list="auto"
+	saw_auto=0
+	saw_all=0
+	saw_none=0
+	saw_specific=0
+	if [ -z "$host_list" ]; then
+		host_list=auto
 		return 0
 	fi
-	while IFS= read -r token; do
+	# Split on newlines without dropping an empty field. IFS whitespace would.
+	newline='
+'
+	rest=$host_list
+	while :; do
+		case $rest in
+		*"$newline"*)
+			token=${rest%%"$newline"*}
+			rest=${rest#*"$newline"}
+			more=1
+			;;
+		*)
+			token=$rest
+			more=0
+			;;
+		esac
 		case $token in
 		auto) saw_auto=1 ;;
 		all) saw_all=1 ;;
 		none) saw_none=1 ;;
 		claude | codex | grok | agy) saw_specific=1 ;;
+		"") die_usage "empty host in --host list" ;;
 		*) die_usage "unknown host: ${token}" ;;
 		esac
-	done <<<"$host_list"
+		if [ "$more" -eq 0 ]; then
+			break
+		fi
+	done
 	mode_count=$((saw_auto + saw_all + saw_none))
-	if [[ $mode_count -gt 1 ]]; then
+	if [ "$mode_count" -gt 1 ]; then
 		die_usage "--host modes auto, all, and none cannot be combined"
 	fi
-	if [[ $mode_count -eq 1 && $saw_specific -eq 1 ]]; then
+	if [ "$mode_count" -eq 1 ] && [ "$saw_specific" -eq 1 ]; then
 		die_usage "--host modes auto, all, and none cannot be combined with a host name"
 	fi
 }
 
+# Quote one argument the way a POSIX shell would pass it, matching bash %q for safe text.
+shell_quote() {
+	quote_value=$1
+	case $quote_value in
+	'' | *[!ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_@%+=:,./-]*) ;;
+	*)
+		printf '%s' "$quote_value"
+		return 0
+		;;
+	esac
+	printf "'"
+	while [ -n "$quote_value" ]; do
+		case $quote_value in
+		\'*)
+			printf "'\\''"
+			quote_value=${quote_value#?}
+			;;
+		*)
+			quote_head=${quote_value%%\'*}
+			printf '%s' "$quote_head"
+			quote_value=${quote_value#"$quote_head"}
+			;;
+		esac
+	done
+	printf "'"
+}
+
 print_command() {
-	local part
-	local printed=0
+	printed=0
 	for part in "$@"; do
-		if [[ $printed -eq 1 ]]; then
+		if [ "$printed" -eq 1 ]; then
 			printf ' '
 		fi
-		printf '%q' "$part"
+		shell_quote "$part"
 		printed=1
 	done
 	printf '\n'
@@ -165,61 +205,60 @@ require_uv() {
 }
 
 checkout_root() {
-	local script_path
-	local script_dir
-	local root
-	script_path=${BASH_SOURCE[0]}
+	script_path=$0
+	case $script_path in
+	/*) ;;
+	*) script_path=$(pwd)/$script_path || exit 1 ;;
+	esac
 	script_dir=${script_path%/*}
-	if [[ $script_dir == "$script_path" ]]; then
+	if [ "$script_dir" = "$script_path" ]; then
 		script_dir=.
 	fi
-	root=$(cd -- "$script_dir" && pwd)
-	printf '%s\n' "$root"
+	cd -- "$script_dir" || exit 1
+	pwd
 }
 
 install_tool() {
-	local root
-	local -a cmd=()
-	root=$(checkout_root)
-	cmd=(uv tool install --reinstall)
-	if [[ $editable -eq 1 ]]; then
-		cmd+=(--editable)
-	fi
-	cmd+=("$root")
-	if [[ $dry_run -eq 1 ]]; then
-		print_command "${cmd[@]}"
+	root=$(checkout_root) || exit 1
+	if [ "$dry_run" -eq 1 ]; then
+		if [ "$editable" -eq 1 ]; then
+			print_command uv tool install --reinstall --editable "$root"
+		else
+			print_command uv tool install --reinstall "$root"
+		fi
 		return 0
 	fi
 	require_uv
-	if ! "${cmd[@]}"; then
-		exit 1
+	if [ "$editable" -eq 1 ]; then
+		uv tool install --reinstall --editable "$root" || exit 1
+	else
+		uv tool install --reinstall "$root" || exit 1
 	fi
 }
 
 uninstall_tool() {
-	local status
-	local err
-	local not_installed
-	local -a cmd=()
-	cmd=(uv tool uninstall "$tool_name")
-	if [[ $dry_run -eq 1 ]]; then
-		print_command "${cmd[@]}"
+	status=0
+	if [ "$dry_run" -eq 1 ]; then
+		print_command uv tool uninstall "$tool_name"
 		return 0
 	fi
 	require_uv
-	status=0
-	# Send uv's stdout through, and keep its stderr for the not-installed check.
+	# Send stdout through, and keep stderr for the not-installed check.
 	{
-		err=$("${cmd[@]}" 2>&1 1>&3) || status=$?
+		err=$(
+			{
+				uv tool uninstall "$tool_name"
+			} 2>&1 1>&3
+		) || status=$?
 	} 3>&1
-	if [[ -n $err ]]; then
+	if [ -n "$err" ]; then
 		printf '%s\n' "$err" >&2
 	fi
-	if [[ $status -eq 0 ]]; then
+	if [ "$status" -eq 0 ]; then
 		return 0
 	fi
 	not_installed="error: \`${tool_name}\` is not installed"
-	if [[ $err == "$not_installed" ]]; then
+	if [ "$err" = "$not_installed" ]; then
 		printf '%s is not installed\n' "$tool_name"
 		return 0
 	fi
@@ -228,18 +267,18 @@ uninstall_tool() {
 
 main() {
 	parse_args "$@"
-	if [[ $editable -eq 1 && $do_uninstall -eq 1 ]]; then
+	if [ "$editable" -eq 1 ] && [ "$do_uninstall" -eq 1 ]; then
 		die_usage "--editable cannot be combined with --uninstall"
 	fi
 	validate_hosts
-	if [[ $dry_run -eq 0 ]]; then
+	if [ "$dry_run" -eq 0 ]; then
 		require_uv
 	fi
-	if [[ $positional_host -eq 1 ]]; then
+	if [ "$positional_host" -eq 1 ]; then
 		printf '%s\n' "positional host argument is deprecated; use --host" >&2
 	fi
 	printf '%s\n' "$notice"
-	if [[ $do_uninstall -eq 1 ]]; then
+	if [ "$do_uninstall" -eq 1 ]; then
 		uninstall_tool
 	else
 		install_tool

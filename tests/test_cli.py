@@ -344,7 +344,7 @@ def test_research_agy_pin_survives_frontier_strength(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """The research Carbon pin wins over frontier Neon when an override selects agy."""
+    """The research Neon pin stays when an override selects agy and frontier is requested."""
     cache = tmp_path / "cache"
     cache.mkdir()
     install_override_command(tmp_path, '{"active":true,"agent":"agy"}')
@@ -370,7 +370,7 @@ def test_research_agy_pin_survives_frontier_strength(
     result = as_object_dict(cast("object", json.loads(capsys.readouterr().out)))
     assert code == 0
     assert result["agent"] == "agy"
-    assert result["model"] == "gemini-4-carbon-high"
+    assert result["model"] == "gemini-4-neon-high"
     assert result["effort"] == "high"
     assert result["scores"] == []
 

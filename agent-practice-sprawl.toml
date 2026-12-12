@@ -50,8 +50,8 @@ paths = [
   "**/*.test.*",
   "**/*.spec.*",
 ]
-budget_lines = 106
-reason = "Measured nonempty lines of tests/conftest.py on 2026-12-11 after the other test files moved to their own modules."
+budget_lines = 121
+reason = "Measured nonempty lines of tests/conftest.py on 2026-12-11 after the Windows agent-quota batch shim."
 
 [[module]]
 name = "tests.agent_practice_quota_select"
@@ -71,8 +71,8 @@ consumers = []
 name = "tests.install"
 paths = []
 tests = ["tests/test_install.py"]
-budget_lines = 356
-reason = "Measured nonempty lines of tests/test_install.py on 2026-12-11."
+budget_lines = 381
+reason = "Measured nonempty lines of tests/test_install.py on 2026-12-11 after dash and busybox ash cover install, uninstall, and usage."
 owns = "Tests for installing and removing the command with install.sh."
 capabilities = []
 consumers = []
@@ -110,8 +110,8 @@ consumers = []
 [[module]]
 name = "install"
 paths = ["install.sh"]
-budget_lines = 234
-reason = "Measured nonempty lines of install.sh on 2026-12-11."
+budget_lines = 272
+reason = "Measured nonempty lines of install.sh on 2026-12-11 after empty host fields are rejected without a temp file."
 owns = "Installing and removing the agent-practice-quota-select command with uv. Host flags are accepted and do not register a plugin."
 capabilities = []
 consumers = []

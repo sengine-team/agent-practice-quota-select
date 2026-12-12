@@ -76,6 +76,7 @@ class RunSpec:
     program: Path | None = None
     extra_env: dict[str, str] | None = None
     cwd: Path | None = None
+    interpreter: tuple[str, ...] = ()
 
 
 def _write_executable(path: Path, body: str) -> None:
@@ -121,9 +122,11 @@ def _run(tmp_path: Path, args: list[str], spec: RunSpec | None = None) -> Instal
     if options.extra_env is not None:
         env.update(options.extra_env)
     script = options.program if options.program is not None else INSTALL
-    shell = "/usr/bin/bash"
+    argv = [str(script), *args]
+    if options.interpreter:
+        argv = [*options.interpreter, *argv]
     completed = subprocess.run(
-        [shell, str(script), *args],
+        argv,
         cwd=options.cwd if options.cwd is not None else ROOT,
         env=env,
         capture_output=True,
@@ -352,31 +355,62 @@ def test_positional_host_is_a_deprecated_alias(tmp_path: Path) -> None:
     assert "--host" in result.completed.stderr
 
 
-def test_dash_reexecs_bash(tmp_path: Path) -> None:
-    """A POSIX shell re-execs bash and still completes a dry run."""
+def _required_posix_shells() -> list[tuple[str, ...]]:
+    """Return dash and busybox ash. Both are required, not optional."""
     dash = shutil.which("dash")
-    assert dash is not None
-    home = tmp_path / "home"
-    home.mkdir()
-    env = {
-        "PATH": os.pathsep.join(["/usr/bin", "/bin"]),
-        "HOME": str(home),
-        "TMPDIR": str(tmp_path),
-        "LANG": "C.UTF-8",
-    }
-    completed = subprocess.run(
-        [dash, str(INSTALL), "--dry-run"],
-        cwd=tmp_path,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=10,
+    busybox = shutil.which("busybox")
+    assert dash is not None, "dash is required to run install.sh"
+    assert busybox is not None, "busybox is required to run install.sh"
+    return [(dash,), (busybox, "ash")]
+
+
+@pytest.mark.parametrize("interpreter", _required_posix_shells(), ids=["dash", "busybox-ash"])
+def test_posix_shell_covers_install_uninstall_and_usage(tmp_path: Path, interpreter: tuple[str, ...]) -> None:
+    """Dash and busybox ash run install, uninstall, usage errors, and uv failures."""
+    spec = RunSpec(interpreter=interpreter)
+    dry = _run(tmp_path / "dry", ["--dry-run", "--editable"], spec)
+    assert dry.completed.returncode == 0, dry.completed.stderr
+    assert NOTICE in dry.completed.stdout
+    assert "--reinstall" in dry.completed.stdout
+    assert "--editable" in dry.completed.stdout
+    assert str(ROOT) in dry.completed.stdout
+    assert _log_lines(dry.uv_log) == []
+
+    missing = _run(tmp_path / "missing", [], RunSpec(interpreter=interpreter, with_uv=False, with_hosts=False))
+    assert missing.completed.returncode == 1
+    assert "uv is required" in missing.completed.stderr
+
+    usage = _run(tmp_path / "usage", ["--bogus"], spec)
+    assert usage.completed.returncode == 2
+    assert _log_lines(usage.uv_log) == []
+
+    blank = _run(tmp_path / "blank", ["--host", "claude\n\ncodex"], spec)
+    assert blank.completed.returncode == 2
+    assert "empty host" in blank.completed.stderr
+    assert _log_lines(blank.uv_log) == []
+
+    only_newline = _run(tmp_path / "only-newline", ["--host", "\n"], spec)
+    assert only_newline.completed.returncode == 2
+    assert "empty host" in only_newline.completed.stderr
+    assert _log_lines(only_newline.uv_log) == []
+
+    trailing = _run(tmp_path / "trailing", ["--host", "claude\n"], spec)
+    assert trailing.completed.returncode == 2
+    assert "empty host" in trailing.completed.stderr
+    assert _log_lines(trailing.uv_log) == []
+
+    absent = _run(tmp_path / "absent", ["--uninstall"], spec)
+    assert absent.completed.returncode == 0
+    assert f"{TOOL_NAME} is not installed" in absent.completed.stdout
+    assert _log_lines(absent.uv_log) == ["tool", "uninstall", TOOL_NAME]
+
+    failed = _run(
+        tmp_path / "failed",
+        ["--editable"],
+        RunSpec(interpreter=interpreter, extra_env={"UV_EXIT": "2", "UV_FAIL_CMD": "install"}),
     )
-    assert completed.returncode == 0
-    assert NOTICE in completed.stdout
-    assert str(ROOT) in completed.stdout
-    assert list(home.iterdir()) == []
+    assert failed.completed.returncode == 1
+    assert _log_lines(failed.uv_log) == ["tool", "install", "--reinstall", "--editable", str(ROOT)]
 
 
 def test_just_install_delegates_to_install_sh(tmp_path: Path) -> None:

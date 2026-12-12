@@ -29,7 +29,7 @@ Run `./install.sh` from the repository root to install the command. Run `./insta
 ## Driving it
 
 1. Run `./install.sh --help`. Expect exit 0 and a usage line that starts with `Usage: ./install.sh`.
-2. Point the installer’s `PATH` at a scratch directory containing only a link to Bash, then run `./install.sh --dry-run`. Expect exit 0. The first stdout line is `CLI-only, no host plugin`. The last line starts with `uv tool install --reinstall` and includes this checkout's path. `uv` is not executed.
+2. Point the installer’s `PATH` at an empty scratch directory, then run `./install.sh --dry-run`. Expect exit 0. The script is POSIX `sh` and does not need Bash. The first stdout line is `CLI-only, no host plugin`. The last line starts with `uv tool install --reinstall` and includes this checkout's path. `uv` is not executed.
 3. Run `./install.sh --dry-run --uninstall` with that same `PATH`. Expect exit 0, the same first line, and a last line `uv tool uninstall agent-practice-quota-select`.
 4. Run `./install.sh --not-a-flag`. Expect exit 2, an unknown-option error on stderr, and empty stdout.
 

@@ -34,7 +34,7 @@ Run `agent-practice-quota-select pick --task NAME`. Use `--profiles FILE` to cho
 4. With the override inactive, pass `--cache DIR --no-refresh` for an empty directory. Expect exit 3. JSON on stdout contains `"agent": null` and a skip reason for each candidate.
 5. Point `CLAUDE_MODELS_CACHE`, `CODEX_MODELS_CACHE`, `GROK_MODELS_CACHE`, and `AGY_MODELS_CACHE` at a missing file. Pick `notification` with `--strength frontier --effort high`. Expect exit 0, Claude, model `claude-fable-5-2`, and effort `high`.
 6. Repeat with `knowledge-review` and `--strength frontier`. Expect Claude’s pinned model `claude-opus-5-5`, not the frontier slug.
-7. Activate an agy override that sets no model. Pick `research` with `--strength frontier`. Expect model `gemini-4-carbon-high`. Frontier agy is `gemini-4-neon-high`; the research pin keeps Carbon.
+7. Activate an agy override that sets no model. Pick `research` with `--strength frontier`. Expect model `gemini-4-neon-high`. Frontier agy is `gemini-4-neon-high`; the research pin keeps that Neon model.
 
 ## Gotchas
 

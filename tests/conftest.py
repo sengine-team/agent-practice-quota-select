@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import json
+import os
 import shlex
+import sys
 from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, cast
 
@@ -132,3 +134,16 @@ def install_override_command(tmp_path: Path, payload: str) -> None:
     script = f"#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$0.args\"\nprintf '%s\\n' {shlex.quote(payload)}\n"
     command.write_text(script, encoding="utf-8")
     command.chmod(0o755)
+    if os.name != "nt":
+        return
+    # Windows CreateProcess ignores a shebang. A .cmd shim is what shutil.which finds.
+    helper = tmp_path / "_agent_quota_stub.py"
+    helper.write_text(
+        "import pathlib, sys\n"
+        "pathlib.Path(__file__).with_name('agent-quota.args').write_text("
+        "'\\n'.join(sys.argv[1:]) + ('\\n' if len(sys.argv) > 1 else ''), encoding='utf-8')\n"
+        f"sys.stdout.write({payload!r} + '\\n')\n",
+        encoding="utf-8",
+    )
+    launcher = tmp_path / "agent-quota.cmd"
+    launcher.write_text(f'@echo off\r\n"{sys.executable}" "{helper}" %*\r\n', encoding="utf-8")

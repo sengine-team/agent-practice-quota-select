@@ -164,7 +164,7 @@ def test_tier_model_wins_over_default_choice_and_stale_cache_does_not_downgrade(
 def test_override_model_wins_and_task_effort_wins(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """An override model replaces the model; a task effort stays ahead of --effort."""
     _cache_env(monkeypatch, "agy", tmp_path / "missing.json")
-    task = _task({"agy": ModelChoice("gemini-4-carbon-high", "medium")})
+    task = _task({"agy": ModelChoice("gemini-4-neon-high", "medium")})
     pinned = pick_override(
         task,
         QuotaOverride("agy", "pinned-model"),
@@ -174,7 +174,7 @@ def test_override_model_wins_and_task_effort_wins(tmp_path: Path, monkeypatch: p
         efforts=cast("EffortMap", {"xhigh": {"agy": "max"}}),
     )
     filled = pick_override(
-        _task({"agy": ModelChoice("gemini-4-carbon-high", None)}),
+        _task({"agy": ModelChoice("gemini-4-neon-high", None)}),
         QuotaOverride("agy", None),
         strength="frontier",
         effort="high",
@@ -184,16 +184,16 @@ def test_override_model_wins_and_task_effort_wins(tmp_path: Path, monkeypatch: p
     assert pinned["agent"] == "agy"
     assert pinned["model"] == "pinned-model"
     assert pinned["effort"] == "medium"
-    assert filled["model"] == "gemini-4-carbon-high"
+    assert filled["model"] == "gemini-4-neon-high"
     assert filled["effort"] == "xhigh"
 
 
-def test_shipped_frontier_agy_is_neon_and_research_pins_carbon(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Frontier coding uses Neon, and the research task keeps Carbon for agy."""
+def test_shipped_frontier_and_research_agy_are_neon(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Frontier coding and the research task both use Neon for agy."""
     _cache_env(monkeypatch, "agy", tmp_path / "missing.json")
     assert load_strengths(DEFAULT_PROFILES)["frontier"]["agy"] == "gemini-4-neon-high"
     research = load_profiles(DEFAULT_PROFILES)["research"]
-    assert research.models["agy"] == ModelChoice("gemini-4-carbon-high", None)
+    assert research.models["agy"] == ModelChoice("gemini-4-neon-high", None)
     result = pick_override(
         research,
         QuotaOverride("agy", None),
@@ -202,7 +202,7 @@ def test_shipped_frontier_agy_is_neon_and_research_pins_carbon(tmp_path: Path, m
         strengths=load_strengths(DEFAULT_PROFILES),
         efforts=load_efforts(DEFAULT_PROFILES),
     )
-    assert result["model"] == "gemini-4-carbon-high"
+    assert result["model"] == "gemini-4-neon-high"
     assert result["effort"] == "high"
 
 
