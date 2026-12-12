@@ -35,3 +35,5 @@ Import `pick_agent` from `agent_practice_quota_select.pick`. Load a task from a 
 The library scores the supplied task independently of CLI override state. An omitted collector callback allows the picker to run the system collector for missing or stale data.
 
 Pass `default_choice` to supply a fallback model and effort. Each value set by the task takes precedence over its fallback.
+
+Pass `strength`, `effort`, `strengths`, and `efforts` to fill what the task left unset. The strength model is the autodetected slug for that tier. Effort is the native string from the effort map. A tier value wins over `default_choice` for the field it sets. `pick_override` takes the same keywords. An override model then replaces the model and keeps the effort.

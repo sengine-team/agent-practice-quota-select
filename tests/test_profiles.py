@@ -83,7 +83,7 @@ def test_own_folder_flags_trust_only_the_launch_folder() -> None:
 def test_shipped_profiles_load() -> None:
     """The bundled profiles.toml loads default tasks, strengths, and efforts."""
     tasks = load_profiles(DEFAULT_PROFILES)
-    for expected in ("oversee", "build", "investigate", "review", "notification", "knowledge-review"):
+    for expected in ("oversee", "build", "investigate", "review", "notification", "knowledge-review", "research"):
         assert expected in tasks
         assert tasks[expected].agents == ("claude", "codex", "grok", "agy")
     knowledge = tasks["knowledge-review"]

@@ -68,14 +68,12 @@ MODEL_FLAGS: Mapping[Agent, str] = {
     "grok": "-m",
     "agy": "--model",
 }
-# Own-folder launches: Codex bypasses hook trust, Grok passes --trust, and Claude and agy have no flag.
 OWN_FOLDER_FLAGS: Mapping[Agent, tuple[str, ...]] = {
     "claude": (),
     "codex": ("--dangerously-bypass-hook-trust",),
     "grok": ("--trust",),
     "agy": (),
 }
-# Claude without a sandbox may not run rm, mv, or find. Other agents are dropped from the task instead.
 CLAUDE_DENY_FLAGS = ("--disallowedTools", "Bash(rm:*)", "Bash(mv:*)", "Bash(find:*)")
 DEFAULT_MIN_LEFT_PCT = 3.0
 _MODEL_CACHE: dict[str, tuple[str, str, re.Pattern[str]]] = {

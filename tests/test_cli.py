@@ -261,3 +261,162 @@ def test_status_lines(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> Non
     assert lines[1].split() == ["codex", "95%", "153.9h", "0.62"]
     assert lines[2].split() == ["grok", "-%", "-h", "-", "no", "limits"]
     assert lines[3].split() == ["agy", "-%", "-h", "-", "no", "limits"]
+
+
+def _hide_model_caches(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    missing = tmp_path / "missing-models.json"
+    for name in ("CLAUDE_MODELS_CACHE", "CODEX_MODELS_CACHE", "GROK_MODELS_CACHE", "AGY_MODELS_CACHE"):
+        monkeypatch.setenv(name, str(missing))
+
+
+def test_pick_strength_and_effort_fill_an_unpinned_task(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """--strength and --effort fill the winner when the task leaves model and effort unset."""
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    fresh_all(cache)
+    _hide_model_caches(tmp_path, monkeypatch)
+    code = main(
+        [
+            "pick",
+            "--task",
+            "notification",
+            "--profiles",
+            str(DEFAULT_PROFILES),
+            "--cache",
+            str(cache),
+            "--no-refresh",
+            "--strength",
+            "frontier",
+            "--effort",
+            "high",
+        ],
+        run=Recorder(),
+        clock=lambda: NOW,
+    )
+    result = as_object_dict(cast("object", json.loads(capsys.readouterr().out)))
+    assert code == 0
+    assert result["agent"] == "claude"
+    assert result["model"] == "claude-fable-5-2"
+    assert result["effort"] == "high"
+    assert result["flags"] == ["--dangerously-skip-permissions", "--model", "claude-fable-5-2", "--effort", "high"]
+
+
+def test_pick_strength_does_not_replace_a_task_model(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A task model pin survives --strength frontier; unset effort still takes --effort."""
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    fresh_all(cache)
+    _hide_model_caches(tmp_path, monkeypatch)
+    code = main(
+        [
+            "pick",
+            "--task",
+            "knowledge-review",
+            "--profiles",
+            str(DEFAULT_PROFILES),
+            "--cache",
+            str(cache),
+            "--no-refresh",
+            "--strength",
+            "frontier",
+            "--effort",
+            "low",
+        ],
+        run=Recorder(),
+        clock=lambda: NOW,
+    )
+    result = as_object_dict(cast("object", json.loads(capsys.readouterr().out)))
+    assert code == 0
+    assert result["model"] == "claude-opus-5-5"
+    assert result["effort"] == "low"
+
+
+def test_research_agy_pin_survives_frontier_strength(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """The research Carbon pin wins over frontier Neon when an override selects agy."""
+    cache = tmp_path / "cache"
+    cache.mkdir()
+    install_override_command(tmp_path, '{"active":true,"agent":"agy"}')
+    _hide_model_caches(tmp_path, monkeypatch)
+    code = main(
+        [
+            "pick",
+            "--task",
+            "research",
+            "--profiles",
+            str(DEFAULT_PROFILES),
+            "--cache",
+            str(cache),
+            "--no-refresh",
+            "--strength",
+            "frontier",
+            "--effort",
+            "high",
+        ],
+        run=Recorder(),
+        clock=lambda: NOW,
+    )
+    result = as_object_dict(cast("object", json.loads(capsys.readouterr().out)))
+    assert code == 0
+    assert result["agent"] == "agy"
+    assert result["model"] == "gemini-4-carbon-high"
+    assert result["effort"] == "high"
+    assert result["scores"] == []
+
+
+def test_pick_rejects_unknown_strength() -> None:
+    """An unknown strength is rejected before profiles are read."""
+    with pytest.raises(SystemExit) as caught:
+        main(["pick", "--task", "build", "--strength", "ultra"])
+    assert caught.value.code == 2
+
+
+@pytest.mark.parametrize(
+    ("flag", "table", "value"),
+    [
+        ("--effort", "[effort.low]\nclaude = 1\n", "low"),
+        ("--strength", "[strength.fast]\nclaude = 1\n", "fast"),
+    ],
+)
+def test_bad_strength_or_effort_table_exits_2(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    flag: str,
+    table: str,
+    value: str,
+) -> None:
+    """A bad strength or effort table is a profiles error, exit 2, with no traceback."""
+    profiles = tmp_path / "profiles.toml"
+    profiles.write_text(f'[tasks.notification]\nagents = ["claude"]\n{table}', encoding="utf-8")
+    code = main(
+        [
+            "pick",
+            "--task",
+            "notification",
+            "--profiles",
+            str(profiles),
+            "--cache",
+            str(tmp_path),
+            "--no-refresh",
+            flag,
+            value,
+        ],
+        run=Recorder(),
+        clock=lambda: NOW,
+    )
+    captured = capsys.readouterr()
+    assert code == 2
+    assert captured.out == ""
+    assert captured.err.startswith("agent-practice-quota-select:")
+    assert "Traceback" not in captured.err

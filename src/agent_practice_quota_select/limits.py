@@ -10,15 +10,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal, Protocol, cast, get_args
 
-# Quota-capable agents tracked by limits/score/refresh (includes copilot for optional auto_pool).
+# QuotaAgent includes copilot. SelectableAgent and Agent are the task profiles.
 QuotaAgent = Literal["claude", "codex", "grok", "agy", "copilot"]
 QUOTA_AGENTS: tuple[QuotaAgent, ...] = get_args(QuotaAgent)
 
-# Active task-profiled agents.
 SelectableAgent = Literal["claude", "codex", "grok", "agy"]
 SELECTABLE_AGENTS: tuple[SelectableAgent, ...] = get_args(SelectableAgent)
 
-# All recognized task agents.
 Agent = Literal["claude", "codex", "grok", "agy"]
 AGENTS: tuple[Agent, ...] = get_args(Agent)
 
@@ -185,13 +183,7 @@ def _load_file(path: Path, agent: QuotaAgent) -> AgentLimits | None:
 
 
 def load_limits(cache_dir: Path, agent: QuotaAgent, *, usage_dir: Path | None = None) -> AgentLimits | None:
-    """Load the newest valid limits file for ``agent``; None when there is none.
-
-    Omarchy 4.5 collectors write one ``<agent>-limits-<hash>.json`` per signed-in
-    account in ``cache_dir``, and the display record ``<agent>.json`` in ``usage_dir``.
-    Older collectors wrote ``<agent>-limits.json``. All present files are read and
-    the one fetched most recently wins.
-    """
+    """Load the newest valid limits file for ``agent``, or None when none exist."""
     paths = [cache_dir / f"{agent}-limits.json", *sorted(cache_dir.glob(f"{agent}-limits-*.json"))]
     if usage_dir is not None:
         paths.append(usage_dir / f"{agent}.json")

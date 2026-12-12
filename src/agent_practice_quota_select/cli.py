@@ -9,7 +9,7 @@ import os
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from agent_practice_quota_select.limits import (
     SELECTABLE_AGENTS,
@@ -19,11 +19,22 @@ from agent_practice_quota_select.limits import (
     default_usage_dirs,
 )
 from agent_practice_quota_select.pick import pick_agent, pick_override, score_all
-from agent_practice_quota_select.profiles import DEFAULT_MIN_LEFT_PCT, ProfileError, Task, load_profiles
+from agent_practice_quota_select.profiles import (
+    DEFAULT_MIN_LEFT_PCT,
+    EFFORTS,
+    STRENGTHS,
+    ProfileError,
+    Task,
+    load_efforts,
+    load_profiles,
+    load_strengths,
+)
 from agent_practice_quota_select.refresh import inspect_override, run_collector
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
+
+    from agent_practice_quota_select.profiles import Effort, Strength
 
 DEFAULT_PROFILES = Path(__file__).resolve().parent / "profiles.toml"
 EXIT_NO_AGENT = 3
@@ -56,6 +67,8 @@ class _Args(argparse.Namespace):
     profiles: Path | None = None
     cache: Path | None = None
     no_refresh: bool = False
+    strength: str | None = None
+    effort: str | None = None
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -65,6 +78,8 @@ def _build_parser() -> argparse.ArgumentParser:
     pick.add_argument("--task", required=True)
     pick.add_argument("--profiles", type=Path, default=None)
     pick.add_argument("--cache", type=Path, default=None)
+    pick.add_argument("--strength", choices=STRENGTHS)
+    pick.add_argument("--effort", choices=EFFORTS)
     pick.add_argument("--no-refresh", action="store_true", help="skip refreshing stale limit collectors")
     status = sub.add_parser("status", help="print the active override or one score line per agent")
     status.add_argument("--cache", type=Path, default=None)
@@ -104,8 +119,20 @@ def _cmd_pick(args: _Args, run: Callable[[QuotaAgent], None], now: datetime, bas
     resolved = _resolve_usage_dirs(args.cache, base)
     collector = _noop_collector if args.no_refresh else run
     override = inspect_override(args.cache)
+    strength = cast("Strength | None", args.strength)
+    effort = cast("Effort | None", args.effort)
+    try:
+        strengths = load_strengths(profiles_path) if strength is not None else None
+        efforts = load_efforts(profiles_path) if effort is not None else None
+    except ProfileError as error:
+        sys.stderr.write(f"agent-practice-quota-select: {error}\n")
+        return EXIT_BAD_PROFILES
     result: Mapping[str, object] = (
-        pick_override(task, override) if override is not None else pick_agent(task, resolved, now, collector)
+        pick_override(task, override, strength=strength, effort=effort, strengths=strengths, efforts=efforts)
+        if override is not None
+        else pick_agent(
+            task, resolved, now, collector, strength=strength, effort=effort, strengths=strengths, efforts=efforts
+        )
     )
     sys.stdout.write(json.dumps(result) + "\n")
     return 0 if result["agent"] is not None else EXIT_NO_AGENT

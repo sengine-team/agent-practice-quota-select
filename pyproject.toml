@@ -29,7 +29,10 @@ ignore = ["COM812", "D203", "D213", "E501", "ISC001"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*.py" = ["CPY001", "INP001", "PLR2004", "PT011", "S101", "S603"]
 "tests/conftest.py" = ["PLR0913"]
-"**/__init__.py" = ["CPY001", "F401"]
+# pick_agent keeps default_choice and the strength/effort fill arguments.
+"src/agent_practice_quota_select/pick.py" = ["PLR0913", "PLR0917"]
+# PLE0605: __all__ is derived from the public imports so it cannot drift.
+"**/__init__.py" = ["CPY001", "F401", "PLE0605"]
 # refresh runs fixed quota commands without a shell.
 "src/agent_practice_quota_select/refresh.py" = ["S603"]
 

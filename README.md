@@ -52,7 +52,9 @@ agent-practice-quota-select pick --task build
 
 Useful options for `pick`:
 
-- `--task <name>`: required task name from `profiles.toml` (`oversee`, `build`, `investigate`, `review`, `notification`, `knowledge-review`, or any custom task).
+- `--task <name>`: required task name from `profiles.toml` (`oversee`, `build`, `investigate`, `review`, `notification`, `knowledge-review`, `research`, or any custom task).
+- `--strength fast|balanced|max|frontier`: fill an unset model from that tier. The slug is the higher same-family model of the agent’s cache and the tier default.
+- `--effort low|medium|high|xhigh`: fill an unset effort with that level’s native string from `[effort.<level>]`.
 - `--profiles <path>`: explicit profiles file. When omitted, the CLI checks `$XDG_CONFIG_HOME/agent-practice-quota-select/profiles.toml` (or `~/.config/agent-practice-quota-select/profiles.toml`) and falls back to the bundled [profiles.toml](src/agent_practice_quota_select/profiles.toml).
 - `--cache <dir>` reads `<agent>-limits*.json` files only from `<dir>`. By default, the CLI also checks `~/.local/state/omarchy/agents/usage` alongside `~/.cache/omarchy/agent-usage` and uses the newest valid record.
 - `--no-refresh`: score existing limit files without invoking `omarchy-agent-usage-update`.
@@ -69,7 +71,7 @@ Print the active override or a human-readable score table across all selectable 
 agent-practice-quota-select status
 ```
 
-Both commands check for a temporary override through `agent-quota override show --json --no-refresh`. An active override supplies the provider and optional model before scoring. The pick keeps the task's launch settings and returns an empty `scores` list. Normal scoring resumes when Agent Quota reports the override inactive.
+Both commands check for a temporary override through `agent-quota override show --json --no-refresh`. An active override supplies the provider and optional model before scoring. The pick keeps the task's launch settings and returns an empty `scores` list. Normal scoring resumes when Agent Quota reports the override inactive. A task model, a task effort, and an override model stay as written when `--strength` or `--effort` is set. Frontier agy is `gemini-4-neon-high`. The `research` task pins agy to `gemini-4-carbon-high`.
 
 ## Python library API
 
@@ -79,7 +81,7 @@ Callers can import the quota picker directly without coupling to filesystem layo
 - `agent_practice_quota_select.score`: `Score`, `score_agent`, `choose`.
 - `agent_practice_quota_select.refresh`: `ensure_fresh`, `run_collector`.
 - `agent_practice_quota_select.profiles`: `Task`, `ModelChoice`, `ProfileError`, `agent_flags`, `load_profiles`, `load_strengths`, `load_efforts`, `resolve_configured_model`, `resolve_strength_models`, `resolve_codex_frontier_model`.
-- `agent_practice_quota_select.pick`: `score_all`, `pick_agent`.
+- `agent_practice_quota_select.pick`: `score_all`, `pick_agent`, `pick_override`.
 
 `resolve_configured_model(agent, configured)` reads that agent's local models cache and returns the higher same-family slug of the cache and `configured`. Versions compare as number tuples. A newer cache entry replaces an older profiles default. A stale cache that only lists an older slug does not. `resolve_strength_models` applies that rule to every strength tier. `resolve_codex_frontier_model(profiles)` applies it to `strength.frontier.codex`.
 

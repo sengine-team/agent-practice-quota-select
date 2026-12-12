@@ -17,8 +17,6 @@ STALE_AFTER = timedelta(minutes=30)
 SHORT_WINDOW = timedelta(hours=24)
 SHORT_WINDOW_MAX_USED = 0.9
 WEEKLY_LABELS = ("Weekly (7-day)", "Weekly", "Monthly allowance")
-# Primary quota windows: Claude/Grok omit title (None), while agy emits "Weekly" and "Session".
-# Model-specific or 3P sub-limits ("Fable Weekly", "Claude/GPT Weekly", etc.) use other titles and are ignored.
 PRIMARY_WEEKLY_TITLES: tuple[str | None, ...] = (None, "Weekly")
 PRIMARY_SESSION_TITLES: tuple[str | None, ...] = (None, "Session")
 

@@ -108,11 +108,7 @@ def ensure_fresh(
     *,
     usage_dir: Path | None = None,
 ) -> AgentLimits | None:
-    """Load the limits, running the collector once first when the file is stale or missing.
-
-    A missing collector, a timeout or a collector that changes nothing leaves the
-    old file in place, which then scores as stale or as having no limits.
-    """
+    """Load limits, running the collector once when the file is stale or missing."""
     limits = load_limits(cache_dir, agent, usage_dir=usage_dir)
     if score_agent(limits, agent, now, 0.0).skipped not in _REFRESH_REASONS:
         return limits
