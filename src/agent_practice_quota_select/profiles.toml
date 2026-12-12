@@ -26,7 +26,7 @@ agy = "gemini-4-neon-high"
 # Default effort -> native per-agent effort level.
 # claude: --effort (low|medium|high|xhigh|max)
 # codex:  -c model_reasoning_effort= (low|medium|high|xhigh)
-# grok:   --effort (low|medium|high|xhigh)
+# grok:   --reasoning-effort (low|medium|high|xhigh)
 # agy:    --effort (low|medium|high|xhigh|max)
 [effort.low]
 claude = "low"

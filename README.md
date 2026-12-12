@@ -4,7 +4,7 @@ kind: reference
 status: active
 owner: ntwest
 created: 2026-12-09
-last_verified: 2026-12-11
+last_verified: 2026-12-12
 ---
 
 ## Agent Index
@@ -54,7 +54,8 @@ Useful options for `pick`:
 
 - `--task <name>`: required task name from `profiles.toml` (`oversee`, `build`, `investigate`, `review`, `notification`, `knowledge-review`, `research`, or any custom task).
 - `--strength fast|balanced|max|frontier`: fill an unset model from that tier. The slug is the higher same-family model of the agent’s cache and the tier default.
-- `--effort low|medium|high|xhigh`: fill an unset effort with that level’s native string from `[effort.<level>]`.
+- `--effort low|medium|high|xhigh`: fill an unset effort with that level’s native string from `[effort.<level>]`. Claude and Agy emit `--effort`, Codex emits `-c model_reasoning_effort=<level>`, and Grok emits `--reasoning-effort`.
+- `--exclude <agent>`: exclude a selectable agent from selection (repeatable). Excluded agents are skipped without refreshing collectors, an excluded active override falls through to normal scoring, and the next-best agent keeps `--strength` and `--effort` tiers.
 - `--profiles <path>`: explicit profiles file. When omitted, the CLI checks `$XDG_CONFIG_HOME/agent-practice-quota-select/profiles.toml` (or `~/.config/agent-practice-quota-select/profiles.toml`) and falls back to the bundled [profiles.toml](src/agent_practice_quota_select/profiles.toml).
 - `--cache <dir>` reads `<agent>-limits*.json` files only from `<dir>`. By default, the CLI also checks `~/.local/state/omarchy/agents/usage` alongside `~/.cache/omarchy/agent-usage` and uses the newest valid record.
 - `--no-refresh`: score existing limit files without invoking `omarchy-agent-usage-update`.
@@ -65,10 +66,18 @@ Exit codes for `pick`:
 - `2`: profiles file could not be read or `--task` is unknown.
 - `3`: no agent qualified (JSON with `"agent": null` and per-agent skip reasons is still printed).
 
-Print the active override or a human-readable score table across all selectable agents:
+Print the active override or a score table across all selectable agents (add `--json` for deterministic machine-readable output with `override`, `scores`, `fallback_chain`, and `winner`):
 
 ```sh
 agent-practice-quota-select status
+agent-practice-quota-select status --json
+```
+
+Verify installed CLIs, local model caches, `profiles.toml` validity, and the runnable fallback chain (add `--json` for structured output; exits `0` when healthy and `1` when a required check fails):
+
+```sh
+agent-practice-quota-select doctor
+agent-practice-quota-select doctor --json
 ```
 
 Both commands check for a temporary override through `agent-quota override show --json --no-refresh`. An active override supplies the provider and optional model before scoring. The pick keeps the task's launch settings and returns an empty `scores` list. Normal scoring resumes when Agent Quota reports the override inactive. A task model, a task effort, and an override model stay as written when `--strength` or `--effort` is set. Frontier agy is `gemini-4-neon-high`. The `research` task pins agy to `gemini-4-neon-high`.

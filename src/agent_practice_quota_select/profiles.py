@@ -9,7 +9,7 @@ import re
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, cast, get_args
+from typing import TYPE_CHECKING, Literal, NoReturn, cast, get_args
 
 from agent_practice_quota_select.limits import AGENTS, SELECTABLE_AGENTS
 
@@ -43,30 +43,21 @@ PERMISSION_FLAGS: Mapping[Permissions, Mapping[Agent, tuple[str, ...]]] = {
         "grok": ("--permission-mode", "plan"),
         "agy": ("--mode", "plan"),
     },
-    "default": {
-        "claude": (),
-        "codex": (),
-        "grok": (),
-        "agy": (),
-    },
+    "default": dict.fromkeys(AGENTS, ()),
     "auto": {
         "claude": ("--permission-mode", "auto"),
         "codex": ("-s", "workspace-write", "-a", "on-request"),
         "grok": ("--permission-mode", "auto"),
         "agy": ("--mode", "auto"),
     },
-    "yolo": {
-        "claude": ("--dangerously-skip-permissions",),
-        "codex": ("--yolo",),
-        "grok": ("--always-approve",),
-        "agy": ("--dangerously-skip-permissions",),
-    },
+    "yolo": {agent: (flag,) for agent, flag in YOLO_FLAGS.items()},
 }
-MODEL_FLAGS: Mapping[Agent, str] = {
-    "claude": "--model",
-    "codex": "-m",
-    "grok": "-m",
-    "agy": "--model",
+MODEL_FLAGS: Mapping[Agent, str] = {"claude": "--model", "codex": "-m", "grok": "-m", "agy": "--model"}
+EFFORT_FLAGS: Mapping[Agent, str] = {
+    "claude": "--effort",
+    "codex": "-c",
+    "grok": "--reasoning-effort",
+    "agy": "--effort",
 }
 OWN_FOLDER_FLAGS: Mapping[Agent, tuple[str, ...]] = {
     "claude": (),
@@ -112,11 +103,7 @@ class Task:
 
 
 def agent_flags(
-    agent: Agent,
-    choice: ModelChoice,
-    *,
-    own_folder: bool = False,
-    permissions: Permissions = "yolo",
+    agent: Agent, choice: ModelChoice, *, own_folder: bool = False, permissions: Permissions = "yolo"
 ) -> list[str]:
     """Return permission flags, then own-folder, model, and effort flags, then Claude deny rules when unsandboxed."""
     flags = list(PERMISSION_FLAGS[permissions][agent])
@@ -128,34 +115,33 @@ def agent_flags(
         if agent == "codex":
             flags += ["-c", f"model_reasoning_effort={choice.effort}"]
         else:
-            flags += ["--effort", choice.effort]
+            flags += [EFFORT_FLAGS[agent], choice.effort]
     if agent == "claude" and not choice.sandbox:
         flags += CLAUDE_DENY_FLAGS
     return flags
 
 
+def _fail(msg: str) -> NoReturn:
+    raise ProfileError(msg)
+
+
 def _table(value: object, where: str) -> dict[str, object]:
     if not isinstance(value, dict):
-        msg = f"{where} must be a table"
-        raise ProfileError(msg)
+        _fail(f"{where} must be a table")
     return cast("dict[str, object]", value)
 
 
 def _opt_str(table: Mapping[str, object], key: str, where: str) -> str | None:
     value = table.get(key)
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        msg = f"{where}.{key} must be a string"
-        raise ProfileError(msg)
+    if value is not None and not isinstance(value, str):
+        _fail(f"{where}.{key} must be a string")
     return value
 
 
 def _opt_bool(table: Mapping[str, object], key: str, where: str, *, default: bool) -> bool:
     value = table.get(key, default)
     if not isinstance(value, bool):
-        msg = f"{where}.{key} must be true or false"
-        raise ProfileError(msg)
+        _fail(f"{where}.{key} must be true or false")
     return value
 
 
@@ -163,29 +149,26 @@ def _named[Choice](name: object, options: tuple[Choice, ...], where: str, kind: 
     for option in options:
         if name == option:
             return option
-    msg = f"{where}: unknown {kind} {name!r}"
-    raise ProfileError(msg)
+    _fail(f"{where}: unknown {kind} {name!r}")
 
 
 def _parse_agents(raw: object, where: str) -> tuple[Agent, ...]:
     if not isinstance(raw, list) or not raw:
-        msg = f"{where}.agents must be a non-empty list"
-        raise ProfileError(msg)
-    items = cast("list[object]", raw)
-    return tuple(cast("Agent", _named(item, AGENTS, f"{where}.agents", "agent")) for item in items)
+        _fail(f"{where}.agents must be a non-empty list")
+    return tuple(cast("Agent", _named(item, AGENTS, f"{where}.agents", "agent")) for item in cast("list[object]", raw))
 
 
 def _parse_models(raw: object, where: str) -> dict[Agent, ModelChoice]:
-    models: dict[Agent, ModelChoice] = {}
     if raw is None:
-        return models
+        return {}
+    models: dict[Agent, ModelChoice] = {}
     for name, value in _table(raw, f"{where}.models").items():
-        agent = cast("Agent", _named(name, AGENTS, f"{where}.models", "agent"))
-        entry = _table(value, f"{where}.models.{name}")
+        agent, loc = cast("Agent", _named(name, AGENTS, f"{where}.models", "agent")), f"{where}.models.{name}"
+        entry = _table(value, loc)
         models[agent] = ModelChoice(
-            model=_opt_str(entry, "model", f"{where}.models.{name}"),
-            effort=_opt_str(entry, "effort", f"{where}.models.{name}"),
-            sandbox=_opt_bool(entry, "sandbox", f"{where}.models.{name}", default=True),
+            _opt_str(entry, "model", loc),
+            _opt_str(entry, "effort", loc),
+            _opt_bool(entry, "sandbox", loc, default=True),
         )
     return models
 
@@ -193,20 +176,16 @@ def _parse_models(raw: object, where: str) -> dict[Agent, ModelChoice]:
 def _parse_task(name: str, raw: object, base: Path) -> Task:
     where = f"tasks.{name}"
     table = _table(raw, where)
-    agents = _parse_agents(table.get("agents"), where)
     min_left = table.get("min_left_pct", DEFAULT_MIN_LEFT_PCT)
     if isinstance(min_left, bool) or not isinstance(min_left, (int, float)):
-        msg = f"{where}.min_left_pct must be a number"
-        raise ProfileError(msg)
-    prompt = _opt_str(table, "prompt", where)
-    cwd = _opt_str(table, "cwd", where)
+        _fail(f"{where}.min_left_pct must be a number")
+    prompt, cwd = _opt_str(table, "prompt", where), _opt_str(table, "cwd", where)
     launch_dir_cwd = _opt_bool(table, "launch_dir_cwd", where, default=False)
     if launch_dir_cwd and cwd is not None:
-        msg = f"{where}: set cwd or launch_dir_cwd, not both"
-        raise ProfileError(msg)
+        _fail(f"{where}: set cwd or launch_dir_cwd, not both")
     return Task(
         name=name,
-        agents=agents,
+        agents=_parse_agents(table.get("agents"), where),
         min_left_pct=float(min_left),
         models=_parse_models(table.get("models"), where),
         prompt=(base / prompt).resolve() if prompt is not None else None,
@@ -218,9 +197,8 @@ def _parse_task(name: str, raw: object, base: Path) -> Task:
 
 def _read_profiles_doc(path: Path) -> dict[str, object]:
     try:
-        text = path.read_text(encoding="utf-8")
-        parsed: object = tomllib.loads(text)
-    except (OSError, tomllib.TOMLDecodeError) as error:
+        parsed: object = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as error:
         msg = f"cannot read profiles {path}: {error}"
         raise ProfileError(msg) from error
     return _table(parsed, "profiles")
@@ -228,52 +206,36 @@ def _read_profiles_doc(path: Path) -> dict[str, object]:
 
 def load_profiles(path: Path) -> dict[str, Task]:
     """Load tasks from ``path``; ``prompt`` and ``cwd`` resolve relative to it and need not exist."""
-    doc = _read_profiles_doc(path)
-    tasks = _table(doc.get("tasks"), "tasks")
+    tasks = _table(_read_profiles_doc(path).get("tasks"), "tasks")
     base = path.resolve().parent
     return {name: _parse_task(name, raw, base) for name, raw in tasks.items()}
 
 
+def _load_tier_map[Key: str](path: Path, section: str, keys: tuple[Key, ...]) -> dict[Key, dict[SelectableAgent, str]]:
+    raw = _read_profiles_doc(path).get(section)
+    if raw is None:
+        return {}
+    out: dict[Key, dict[SelectableAgent, str]] = {}
+    for key_name, tier_raw in _table(raw, section).items():
+        key = _named(key_name, keys, section, section)
+        mapping: dict[SelectableAgent, str] = {}
+        for agent_name, val in _table(tier_raw, f"{section}.{key_name}").items():
+            agent = cast("SelectableAgent", _named(agent_name, SELECTABLE_AGENTS, f"{section}.{key_name}", "agent"))
+            if not isinstance(val, str) or not val:
+                _fail(f"{section}.{key_name}.{agent_name} must be a non-empty string")
+            mapping[agent] = val
+        out[key] = mapping
+    return out
+
+
 def load_strengths(path: Path) -> StrengthMap:
     """Load ``[strength.<tier>]`` model maps from ``path``; returns empty dict when absent."""
-    doc = _read_profiles_doc(path)
-    raw_strength = doc.get("strength")
-    if raw_strength is None:
-        return {}
-    out: StrengthMap = {}
-    for tier_name, tier_raw in _table(raw_strength, "strength").items():
-        tier = cast("Strength", _named(tier_name, STRENGTHS, "strength", "strength"))
-        tier_table = _table(tier_raw, f"strength.{tier_name}")
-        mapping: dict[SelectableAgent, str] = {}
-        for agent_name, model_raw in tier_table.items():
-            agent = cast("SelectableAgent", _named(agent_name, SELECTABLE_AGENTS, f"strength.{tier_name}", "agent"))
-            if not isinstance(model_raw, str) or not model_raw:
-                msg = f"strength.{tier_name}.{agent_name} must be a non-empty string"
-                raise ProfileError(msg)
-            mapping[agent] = model_raw
-        out[tier] = mapping
-    return out
+    return _load_tier_map(path, "strength", STRENGTHS)
 
 
 def load_efforts(path: Path) -> EffortMap:
     """Load ``[effort.<level>]`` per-agent effort maps from ``path``; returns empty dict when absent."""
-    doc = _read_profiles_doc(path)
-    raw_effort = doc.get("effort")
-    if raw_effort is None:
-        return {}
-    out: EffortMap = {}
-    for level_name, level_raw in _table(raw_effort, "effort").items():
-        level = cast("Effort", _named(level_name, EFFORTS, "effort", "effort"))
-        level_table = _table(level_raw, f"effort.{level_name}")
-        mapping: dict[SelectableAgent, str] = {}
-        for agent_name, value_raw in level_table.items():
-            agent = cast("SelectableAgent", _named(agent_name, SELECTABLE_AGENTS, f"effort.{level_name}", "agent"))
-            if not isinstance(value_raw, str) or not value_raw:
-                msg = f"effort.{level_name}.{agent_name} must be a non-empty string"
-                raise ProfileError(msg)
-            mapping[agent] = value_raw
-        out[level] = mapping
-    return out
+    return _load_tier_map(path, "effort", EFFORTS)
 
 
 def _cache_path(agent: str, cache_path: Path | None) -> Path:
@@ -290,9 +252,7 @@ def _parse_cache_slugs(text: str) -> list[str] | None:
         parsed = cast("object", json.loads(text))
     except json.JSONDecodeError:
         return None
-    if not isinstance(parsed, dict):
-        return None
-    models = cast("dict[str, object]", parsed).get("models")
+    models = cast("dict[str, object]", parsed).get("models") if isinstance(parsed, dict) else None
     if isinstance(models, dict):
         return list(cast("dict[str, object]", models))
     if not isinstance(models, list):
@@ -305,7 +265,6 @@ def _parse_cache_slugs(text: str) -> list[str] | None:
 
 
 def _slugs_from_cache(path: Path) -> list[str] | None:
-    """Return model slugs, or None when the cache is missing or unreadable."""
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError):
@@ -318,9 +277,9 @@ def _rank(agent: str, slug: str) -> tuple[str, tuple[int, ...]] | None:
     match = None if spec is None else spec[2].fullmatch(slug)
     if match is None:
         return None
-    version_text, family = match.group(1), match.group(2) or ""
-    if agent == "claude":
-        version_text, family = family, version_text
+    version_text, family = (
+        (match.group(2) or "", match.group(1)) if agent == "claude" else (match.group(1), match.group(2) or "")
+    )
     return family, tuple(int(part) for part in re.split(r"[.-]", version_text))
 
 
@@ -328,20 +287,23 @@ def _best_slug(agent: str, configured: str, slugs: list[str]) -> str:
     base = _rank(agent, configured)
     if base is None:
         return configured
-    best, best_version = configured, base[1]
-    for slug in slugs:
-        found = _rank(agent, slug)
-        if found is not None and found[0] == base[0] and found[1] > best_version:
-            best, best_version = slug, found[1]
-    return best
+    ranked = [(found[1], slug) for slug in slugs if (found := _rank(agent, slug)) is not None and found[0] == base[0]]
+    return max([(base[1], configured), *ranked], key=lambda item: item[0])[1]
+
+
+def inspect_model_cache(
+    agent: str, cache_path: Path | None = None
+) -> tuple[Path, Literal["ok", "missing", "invalid"], int]:
+    """Return the model cache path, status (``ok``, ``missing``, or ``invalid``), and slug count."""
+    path = _cache_path(agent, cache_path)
+    if not path.exists() and not path.is_symlink():
+        return path, "missing", 0
+    slugs = _slugs_from_cache(path)
+    return (path, "invalid", 0) if slugs is None else (path, "ok", len(slugs))
 
 
 def resolve_configured_model(
-    agent: str,
-    configured: str,
-    cache_path: Path | None = None,
-    *,
-    pinned_model: str | None = None,
+    agent: str, configured: str, cache_path: Path | None = None, *, pinned_model: str | None = None
 ) -> str:
     """Return the pin, or the higher same-family slug of the local cache and ``configured``."""
     if pinned_model:
@@ -351,34 +313,23 @@ def resolve_configured_model(
 
 
 def resolve_strength_models(
-    strengths: StrengthMap,
-    *,
-    caches: Mapping[str, Path] | None = None,
-    pins: Mapping[str, str] | None = None,
+    strengths: StrengthMap, *, caches: Mapping[str, Path] | None = None, pins: Mapping[str, str] | None = None
 ) -> StrengthMap:
     """Raise each strength model to the newest same-family slug in that agent's cache."""
-    paths = cast("Mapping[str, Path]", {} if caches is None else caches)
-    pinned = cast("Mapping[str, str]", {} if pins is None else pins)
+    paths, pinned = caches or {}, pins or {}
     return {
-        tier: {
-            agent: resolve_configured_model(agent, model, paths.get(agent), pinned_model=pinned.get(agent))
-            for agent, model in models.items()
-        }
-        for tier, models in strengths.items()
+        t: {a: resolve_configured_model(a, m, paths.get(a), pinned_model=pinned.get(a)) for a, m in ms.items()}
+        for t, ms in strengths.items()
     }
 
 
 def resolve_codex_frontier_model(
-    profiles: Path,
-    *,
-    cache_path: Path | None = None,
-    pinned_model: str | None = None,
+    profiles: Path, *, cache_path: Path | None = None, pinned_model: str | None = None
 ) -> str:
     """Return the higher Codex frontier slug of the cache and ``strength.frontier.codex``."""
     if pinned_model:
         return pinned_model
     configured = load_strengths(profiles).get("frontier", {}).get("codex")
     if not configured:
-        msg = "strength.frontier.codex is missing"
-        raise ProfileError(msg)
+        _fail("strength.frontier.codex is missing")
     return resolve_configured_model("codex", configured, cache_path=cache_path)

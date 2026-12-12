@@ -1,7 +1,7 @@
 ---
 Kind: feature
 Status: active
-Last verified: 2026-12-11
+Last verified: 2026-12-12
 Actors: [human, llm]
 Surfaces: [cli]
 ---
@@ -12,7 +12,7 @@ Surfaces: [cli]
 
 - **Kind:** feature
 - **Status:** active
-- **Last verified:** 2026-12-11
+- **Last verified:** 2026-12-12
 - **Read when:** reading scores, skip reasons or a temporary override.
 
 ## Sub-features
@@ -22,7 +22,7 @@ Surfaces: [cli]
 
 ## How to get to it
 
-Run `agent-practice-quota-select status`. To inspect a single directory of saved records, add `--cache DIR --no-refresh`.
+Run `agent-practice-quota-select status` (or `status --json` for deterministic JSON with `override`, `scores`, `fallback_chain`, and `winner`). Run `agent-practice-quota-select doctor` (or `doctor --json`) to verify installed CLIs, local model caches, `profiles.toml` validity, and the runnable fallback chain. To inspect a single directory of saved records, add `--cache DIR --no-refresh`.
 
 ## Driving it
 

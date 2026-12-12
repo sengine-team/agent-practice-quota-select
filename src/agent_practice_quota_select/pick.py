@@ -11,7 +11,7 @@ from agent_practice_quota_select.refresh import ensure_fresh, run_collector
 from agent_practice_quota_select.score import Score, choose, score_agent
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Collection, Sequence
     from datetime import datetime
 
     from agent_practice_quota_select.limits import Agent, QuotaAgent, SelectableAgent, UsageDirs
@@ -33,28 +33,36 @@ def score_all(
     ]
 
 
-def _score_json(score: Score) -> dict[str, object]:
-    return {
-        "agent": score.agent,
-        "left_pct": score.left_pct,
-        "hours": score.hours,
-        "value": score.value,
-        "skipped": score.skipped,
+def score_row(s: Score, *, include_resets_at: bool = False) -> dict[str, object]:
+    """Serialize one score row for JSON output."""
+    row: dict[str, object] = {
+        "agent": s.agent,
+        "left_pct": s.left_pct,
+        "hours": s.hours,
+        "value": s.value,
+        "skipped": s.skipped,
     }
+    if include_resets_at:
+        row["resets_at"] = s.resets_at.isoformat() if s.resets_at is not None else None
+    return row
 
 
-def _no_agent_reason(scores: Sequence[Score]) -> str:
-    return "no agent qualifies: " + "; ".join(f"{s.agent}: {s.skipped}" for s in scores)
+def fallback_chain(scores: Sequence[Score]) -> list[SelectableAgent]:
+    """Return eligible selectable agents ordered from highest score to lowest."""
+    eligible: list[tuple[SelectableAgent, float]] = [
+        (a, s.value)
+        for s in scores
+        if s.skipped is None and s.value is not None and (a := as_selectable_agent(s.agent)) is not None
+    ]
+    return [agent for agent, _ in sorted(eligible, key=lambda item: item[1], reverse=True)]
 
 
 def _merge_choice(task_choice: ModelChoice, fallback: ModelChoice | None) -> ModelChoice:
     if fallback is None:
         return task_choice
-    return ModelChoice(
-        model=task_choice.model if task_choice.model is not None else fallback.model,
-        effort=task_choice.effort if task_choice.effort is not None else fallback.effort,
-        sandbox=task_choice.sandbox,
-    )
+    model = task_choice.model if task_choice.model is not None else fallback.model
+    effort = task_choice.effort if task_choice.effort is not None else fallback.effort
+    return ModelChoice(model, effort, task_choice.sandbox)
 
 
 def _with_tier(
@@ -73,8 +81,7 @@ def _with_tier(
     model = None if configured is None else resolve_configured_model(agent, configured)
     native = None if effort is None or efforts is None else efforts.get(effort, {}).get(agent)
     tier = ModelChoice(model, native)
-    base = tier if fallback is None else _merge_choice(tier, fallback)
-    return _merge_choice(task_choice, base)
+    return _merge_choice(task_choice, tier if fallback is None else _merge_choice(tier, fallback))
 
 
 def _pick_result(
@@ -131,19 +138,25 @@ def pick_agent(
     effort: Effort | None = None,
     strengths: StrengthMap | None = None,
     efforts: EffortMap | None = None,
+    exclude: Collection[SelectableAgent] = (),
 ) -> dict[str, object]:
     """Choose an agent for ``task`` and return the pick JSON object; ``agent`` is None when none qualifies."""
-    scores = score_all(task.agents, paths, now, task.min_left_pct, run)
-    chosen = choose(scores)
-    score_rows: list[object] = [_score_json(s) for s in scores]
+    excluded = frozenset(exclude)
+    scores = [
+        Score(a, None, None, None, "excluded")
+        if a in excluded
+        else score_agent(
+            ensure_fresh(a, paths.cache_dir, now, run, usage_dir=paths.usage_dir), a, now, task.min_left_pct
+        )
+        for a in task.agents
+    ]
+    chosen, score_rows = choose(scores), [score_row(s) for s in scores]
     chosen_agent = as_selectable_agent(chosen.agent) if chosen is not None else None
     if chosen is None or chosen_agent is None:
-        return {"agent": None, "scores": score_rows, "reason": _no_agent_reason(scores)}
+        reason = "no agent qualifies: " + "; ".join(f"{s.agent}: {s.skipped}" for s in scores)
+        return {"agent": None, "scores": score_rows, "reason": reason}
     task_choice = task.models.get(chosen_agent, ModelChoice(None, None))
     fallback = default_choice(chosen_agent) if default_choice is not None else None
     choice = _with_tier(chosen_agent, task_choice, fallback, strength, effort, strengths, efforts)
-    reason = (
-        f"{chosen.agent}: {chosen.left_pct or 0.0:.0f}% left, "
-        f"{chosen.hours or 0.0:.1f}h to reset, score {chosen.value or 0.0:.2f}"
-    )
-    return _pick_result(task, chosen_agent, choice, score_rows, reason, effort_requested=effort is not None)
+    reason = f"{chosen.agent}: {chosen.left_pct or 0.0:.0f}% left, {chosen.hours or 0.0:.1f}h to reset, score {chosen.value or 0.0:.2f}"
+    return _pick_result(task, chosen_agent, choice, list(score_rows), reason, effort_requested=effort is not None)

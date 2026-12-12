@@ -10,7 +10,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast
 
-from agent_practice_quota_select.limits import as_selectable_agent, load_limits
+from agent_practice_quota_select.limits import QUOTA_AGENTS, as_selectable_agent, load_limits
 from agent_practice_quota_select.score import score_agent
 
 if TYPE_CHECKING:
@@ -24,11 +24,7 @@ UPDATER_CMD = "omarchy-agent-usage-update"
 FALLBACK_UPDATER = "/usr/bin/omarchy-agent-usage-update"
 
 COLLECTORS: Mapping[QuotaAgent, tuple[str, ...]] = {
-    "claude": (FALLBACK_UPDATER, "--force", "--limits-only", "claude"),
-    "codex": (FALLBACK_UPDATER, "--force", "--limits-only", "codex"),
-    "grok": (FALLBACK_UPDATER, "--force", "--limits-only", "grok"),
-    "agy": (FALLBACK_UPDATER, "--force", "--limits-only", "agy"),
-    "copilot": (FALLBACK_UPDATER, "--force", "--limits-only", "copilot"),
+    agent: (FALLBACK_UPDATER, "--force", "--limits-only", agent) for agent in QUOTA_AGENTS
 }
 COLLECTOR_TIMEOUT_SECONDS = 30
 INSPECT_TIMEOUT_SECONDS = 5
@@ -45,19 +41,15 @@ class QuotaOverride:
     @property
     def reason(self) -> str:
         """Describe the selection without scoring the task."""
-        target = f"{self.agent} {self.model}" if self.model is not None else self.agent
-        return f"temporary quota override: {target}"
+        return f"temporary quota override: {f'{self.agent} {self.model}' if self.model is not None else self.agent}"
 
 
 def _parse_override(raw: object) -> QuotaOverride | None:
     if not isinstance(raw, dict):
         return None
     fields = cast("dict[object, object]", raw)
-    if fields.get("active") is not True:
-        return None
-    agent = as_selectable_agent(fields.get("agent"))
-    model = fields.get("model")
-    if agent is None or (model is not None and not isinstance(model, str)):
+    agent, model = as_selectable_agent(fields.get("agent")), fields.get("model")
+    if fields.get("active") is not True or agent is None or (model is not None and not isinstance(model, str)):
         return None
     return QuotaOverride(agent, model)
 
@@ -89,21 +81,13 @@ def inspect_override(cache: Path | None) -> QuotaOverride | None:
 
 
 def _collector_argv(agent: QuotaAgent) -> tuple[str, ...]:
-    base = COLLECTORS[agent]
-    resolved = shutil.which(UPDATER_CMD)
-    if resolved is not None and base[0] == FALLBACK_UPDATER:
-        return (resolved, *base[1:])
-    return base
+    base, resolved = COLLECTORS[agent], shutil.which(UPDATER_CMD)
+    return (resolved, *base[1:]) if resolved is not None and base[0] == FALLBACK_UPDATER else base
 
 
 def run_collector(agent: QuotaAgent) -> None:
     """Run ``agent``'s collector; raises ``OSError`` or ``TimeoutExpired`` when it cannot finish."""
-    subprocess.run(
-        _collector_argv(agent),
-        timeout=COLLECTOR_TIMEOUT_SECONDS,
-        check=False,
-        capture_output=True,
-    )
+    subprocess.run(_collector_argv(agent), timeout=COLLECTOR_TIMEOUT_SECONDS, check=False, capture_output=True)
 
 
 def ensure_fresh(

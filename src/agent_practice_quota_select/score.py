@@ -38,16 +38,15 @@ def _skip(
     reason: str,
     left_pct: float | None = None,
     hours: float | None = None,
-    resets_at: datetime | None = None,
+    resets: datetime | None = None,
 ) -> Score:
-    return Score(agent=agent, left_pct=left_pct, hours=hours, value=None, skipped=reason, resets_at=resets_at)
+    return Score(agent, left_pct, hours, None, reason, resets)
 
 
 def _weekly(limits: AgentLimits) -> Limit | None:
-    for limit in limits.limits:
-        if limit.title in PRIMARY_WEEKLY_TITLES and limit.label in WEEKLY_LABELS:
-            return limit
-    return None
+    return next(
+        (lim for lim in limits.limits if lim.title in PRIMARY_WEEKLY_TITLES and lim.label in WEEKLY_LABELS), None
+    )
 
 
 def _short_window_reason(limits: AgentLimits, weekly: Limit, now: datetime) -> str | None:
@@ -77,19 +76,10 @@ def score_agent(limits: AgentLimits | None, agent: QuotaAgent, now: datetime, mi
     reason = _short_window_reason(limits, weekly, now)
     if reason is not None:
         return _skip(agent, reason, left_pct, hours, weekly.resets_at)
-    return Score(
-        agent=agent,
-        left_pct=left_pct,
-        hours=hours,
-        value=left_pct / hours,
-        skipped=None,
-        resets_at=weekly.resets_at,
-    )
+    return Score(agent, left_pct, hours, left_pct / hours, None, weekly.resets_at)
 
 
 def choose(scores: Sequence[Score]) -> Score | None:
     """Return the unskipped score with the highest value, or None."""
-    eligible = [score for score in scores if score.skipped is None and score.value is not None]
-    if not eligible:
-        return None
-    return max(eligible, key=lambda score: score.value or 0.0)
+    eligible = [s for s in scores if s.skipped is None and s.value is not None]
+    return max(eligible, key=lambda s: s.value or 0.0, default=None)

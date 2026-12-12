@@ -1,7 +1,7 @@
 ---
 Kind: feature
 Status: active
-Last verified: 2026-12-11
+Last verified: 2026-12-12
 Actors: [human, llm]
 Surfaces: [cli]
 ---
@@ -12,7 +12,7 @@ Surfaces: [cli]
 
 - **Kind:** feature
 - **Status:** active
-- **Last verified:** 2026-12-11
+- **Last verified:** 2026-12-12
 - **Read when:** choosing a provider or handling pick exit codes.
 
 ## Sub-features
@@ -24,7 +24,7 @@ Surfaces: [cli]
 
 ## How to get to it
 
-Run `agent-practice-quota-select pick --task NAME`. Use `--profiles FILE` to choose a task file. Otherwise the CLI checks the user configuration directory before loading the bundled profiles. Optional `--strength` is `fast`, `balanced`, `max`, or `frontier`. Optional `--effort` is `low`, `medium`, `high`, or `xhigh`.
+Run `agent-practice-quota-select pick --task NAME`. Use `--profiles FILE` to choose a task file. Otherwise the CLI checks the user configuration directory before loading the bundled profiles. Optional `--strength` is `fast`, `balanced`, `max`, or `frontier`. Optional `--effort` is `low`, `medium`, `high`, or `xhigh`. Repeatable `--exclude AGENT` skips listed agents without refreshing their collectors so callers get the exact next-best agent with `--strength` and `--effort` preserved.
 
 ## Driving it
 
@@ -40,10 +40,8 @@ Run `agent-practice-quota-select pick --task NAME`. Use `--profiles FILE` to cho
 
 A valid task is required even with an override.
 
-An active provider can win outside the task’s candidate list.
+An active provider can win outside the task’s candidate list unless `--exclude` names that provider, in which case selection falls back to normal scoring for the remaining candidates.
 
-Without a model override, the provider keeps its configured task model if present.
-
-`--strength` and `--effort` fill only a model or effort the task left unset. A task model, a task effort, and an override model stay as written. The effort value is the native string in `[effort.<level>]` for the selected agent, and the model is that agent’s autodetected strength slug.
+`--strength` and `--effort` fill only a model or effort the task left unset. A task model, a task effort, and an override model stay as written. The effort value is the native string in `[effort.<level>]` for the selected agent (`--effort` for Claude and Agy, `-c model_reasoning_effort=` for Codex, `--reasoning-effort` for Grok), and the model is that agent’s autodetected strength slug.
 
 Use `--cache DIR --no-refresh` for recorded inputs. The CLI still checks Agent Quota for an override.

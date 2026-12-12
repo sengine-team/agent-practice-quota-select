@@ -8,18 +8,9 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from agent_practice_quota_select import profiles as prof
 from agent_practice_quota_select.cli import DEFAULT_PROFILES
-from agent_practice_quota_select.profiles import (
-    ModelChoice,
-    ProfileError,
-    agent_flags,
-    load_efforts,
-    load_profiles,
-    load_strengths,
-    resolve_codex_frontier_model,
-    resolve_configured_model,
-    resolve_strength_models,
-)
+from agent_practice_quota_select.profiles import ModelChoice, ProfileError, agent_flags
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,48 +18,45 @@ if TYPE_CHECKING:
     from agent_practice_quota_select.limits import Agent
 
 
-def test_flags_per_agent() -> None:
-    """Each agent gets its yolo flag first, then its own model flags."""
-    assert agent_flags("claude", ModelChoice("claude-sonnet-5-5", None)) == [
-        "--dangerously-skip-permissions",
-        "--model",
-        "claude-sonnet-5-5",
-    ]
-    assert agent_flags("codex", ModelChoice("gpt-6.1-sol", "low")) == [
-        "--yolo",
-        "-m",
-        "gpt-6.1-sol",
-        "-c",
-        "model_reasoning_effort=low",
-    ]
-    assert agent_flags("grok", ModelChoice("grok-4.7", None)) == ["--always-approve", "-m", "grok-4.7"]
-    assert agent_flags("codex", ModelChoice(None, None)) == ["--yolo"]
-
-
-def test_agent_flags_for_agy_effort_and_permissions() -> None:
-    """agent_flags emits --model, --effort, and non-yolo permission flags cleanly."""
-    assert agent_flags("agy", ModelChoice("gemini-4-neon-medium", "low")) == [
-        "--dangerously-skip-permissions",
-        "--model",
-        "gemini-4-neon-medium",
-        "--effort",
-        "low",
-    ]
-    assert agent_flags("claude", ModelChoice("claude-sonnet-5-5", "high"), permissions="plan") == [
-        "--permission-mode",
-        "plan",
-        "--model",
-        "claude-sonnet-5-5",
-        "--effort",
-        "high",
-    ]
-    assert agent_flags("codex", ModelChoice(None, None), permissions="auto") == [
-        "-s",
-        "workspace-write",
-        "-a",
-        "on-request",
-    ]
-    assert agent_flags("grok", ModelChoice(None, None), permissions="default") == []
+@pytest.mark.parametrize(
+    ("agent", "model", "effort", "perms", "expected"),
+    [
+        (
+            "claude",
+            "claude-sonnet-5-5",
+            None,
+            "yolo",
+            ["--dangerously-skip-permissions", "--model", "claude-sonnet-5-5"],
+        ),
+        ("codex", "gpt-6.1-sol", "low", "yolo", ["--yolo", "-m", "gpt-6.1-sol", "-c", "model_reasoning_effort=low"]),
+        ("codex", None, None, "yolo", ["--yolo"]),
+        ("grok", "grok-4.7", None, "yolo", ["--always-approve", "-m", "grok-4.7"]),
+        ("grok", "grok-4.7", "high", "yolo", ["--always-approve", "-m", "grok-4.7", "--reasoning-effort", "high"]),
+        ("grok", "grok-4.7", "xhigh", "yolo", ["--always-approve", "-m", "grok-4.7", "--reasoning-effort", "xhigh"]),
+        (
+            "agy",
+            "gemini-4-neon-medium",
+            "low",
+            "yolo",
+            ["--dangerously-skip-permissions", "--model", "gemini-4-neon-medium", "--effort", "low"],
+        ),
+        (
+            "claude",
+            "claude-sonnet-5-5",
+            "high",
+            "plan",
+            ["--permission-mode", "plan", "--model", "claude-sonnet-5-5", "--effort", "high"],
+        ),
+        ("codex", None, None, "auto", ["-s", "workspace-write", "-a", "on-request"]),
+        ("grok", None, None, "default", []),
+    ],
+)
+def test_flags_per_agent(
+    agent: Agent, model: str | None, effort: str | None, perms: prof.Permissions, expected: list[str]
+) -> None:
+    """Each agent emits its permission, model, and unified native effort flags."""
+    assert agent_flags(agent, ModelChoice(model, effort), permissions=perms) == expected
+    assert prof.EFFORT_FLAGS["grok"] == "--reasoning-effort"
 
 
 def test_own_folder_flags_trust_only_the_launch_folder() -> None:
@@ -82,7 +70,7 @@ def test_own_folder_flags_trust_only_the_launch_folder() -> None:
 
 def test_shipped_profiles_load() -> None:
     """The bundled profiles.toml loads default tasks, strengths, and efforts."""
-    tasks = load_profiles(DEFAULT_PROFILES)
+    tasks = prof.load_profiles(DEFAULT_PROFILES)
     for expected in ("oversee", "build", "investigate", "review", "notification", "knowledge-review", "research"):
         assert expected in tasks
         assert tasks[expected].agents == ("claude", "codex", "grok", "agy")
@@ -91,43 +79,35 @@ def test_shipped_profiles_load() -> None:
     assert knowledge.models["codex"] == ModelChoice("gpt-6.2-sol", "medium")
     assert knowledge.models["agy"] == ModelChoice("gemini-4-neon-high", None)
 
-    strengths = load_strengths(DEFAULT_PROFILES)
+    strengths = prof.load_strengths(DEFAULT_PROFILES)
     assert strengths["frontier"]["codex"] == "gpt-6.3-astra"
     assert strengths["balanced"]["agy"] == "gemini-4-neon-medium"
 
-    efforts = load_efforts(DEFAULT_PROFILES)
+    efforts = prof.load_efforts(DEFAULT_PROFILES)
     assert efforts["high"]["claude"] == "high"
     assert efforts["xhigh"]["codex"] == "xhigh"
 
 
-def test_cwd_and_launch_dir_cwd_conflict(tmp_path: Path) -> None:
-    """A task may name a cwd or start in its launch folder, not both."""
-    path = tmp_path / "profiles.toml"
-    path.write_text('[tasks.t]\nagents = ["claude"]\ncwd = "."\nlaunch_dir_cwd = true\n', encoding="utf-8")
-    with pytest.raises(ProfileError, match="not both"):
-        load_profiles(path)
-
-
-def test_unknown_agent_rejected(tmp_path: Path) -> None:
-    """An agent name outside claude, codex, grok and agy is an error."""
+@pytest.mark.parametrize(
+    "content",
+    [
+        '[tasks.t]\nagents = ["claude"]\ncwd = "."\nlaunch_dir_cwd = true\n',
+        '[tasks.x]\nagents = ["gemini"]\n',
+        '[tasks.x]\nagents = ["claude"]\nmodels.gemini = { model = "m" }\n',
+    ],
+)
+def test_invalid_profile_rejected(tmp_path: Path, content: str) -> None:
+    """Conflicting cwd flags or unknown agent names raise ProfileError."""
     path = tmp_path / "p.toml"
-    path.write_text('[tasks.x]\nagents = ["gemini"]\n', encoding="utf-8")
+    path.write_text(content, encoding="utf-8")
     with pytest.raises(ProfileError):
-        load_profiles(path)
-
-
-def test_unknown_model_agent_rejected(tmp_path: Path) -> None:
-    """A models entry for an unknown agent is an error."""
-    path = tmp_path / "p.toml"
-    path.write_text('[tasks.x]\nagents = ["claude"]\nmodels.gemini = { model = "m" }\n', encoding="utf-8")
-    with pytest.raises(ProfileError):
-        load_profiles(path)
+        prof.load_profiles(path)
 
 
 def test_missing_file_rejected(tmp_path: Path) -> None:
     """A missing profiles file raises ProfileError."""
     with pytest.raises(ProfileError):
-        load_profiles(tmp_path / "nope.toml")
+        prof.load_profiles(tmp_path / "nope.toml")
 
 
 def _models_cache(directory: Path, slugs: tuple[str, ...], *, as_dict: bool = False) -> Path:
@@ -156,7 +136,7 @@ def _models_cache(directory: Path, slugs: tuple[str, ...], *, as_dict: bool = Fa
 def test_same_family_rank(tmp_path: Path, agent: str, configured: str, slugs: tuple[str, ...], expected: str) -> None:
     """A cache upgrades only the configured family, and a stale lower version does not win."""
     cache = _models_cache(tmp_path / agent, slugs, as_dict=agent == "grok")
-    assert resolve_configured_model(agent, configured, cache_path=cache) == expected
+    assert prof.resolve_configured_model(agent, configured, cache_path=cache) == expected
 
 
 def test_cache_fallback_pin_and_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -165,33 +145,49 @@ def test_cache_fallback_pin_and_env(tmp_path: Path, monkeypatch: pytest.MonkeyPa
     (tmp_path / "corrupt.json").write_text("{", encoding="utf-8")
     (tmp_path / "not-a-file").mkdir()
     for name in ("missing.json", "corrupt.json", "not-a-file"):
-        assert resolve_configured_model("claude", configured, cache_path=tmp_path / name) == configured
+        assert prof.resolve_configured_model("claude", configured, cache_path=tmp_path / name) == configured
     cache = _models_cache(tmp_path / "cache", ("gpt-6.4-astra",))
-    pinned = resolve_codex_frontier_model(tmp_path / "absent.toml", cache_path=cache, pinned_model="gpt-6.2-sol")
+    pinned = prof.resolve_codex_frontier_model(tmp_path / "absent.toml", cache_path=cache, pinned_model="gpt-6.2-sol")
     assert pinned == "gpt-6.2-sol"
     monkeypatch.setenv("CLAUDE_MODELS_CACHE", str(_models_cache(tmp_path / "env", ("claude-haiku-5-6",))))
-    assert resolve_configured_model("claude", configured) == "claude-haiku-5-6"
+    assert prof.resolve_configured_model("claude", configured) == "claude-haiku-5-6"
     arg = _models_cache(tmp_path / "arg", ("claude-haiku-5-7",))
-    assert resolve_configured_model("claude", configured, cache_path=arg) == "claude-haiku-5-7"
+    assert prof.resolve_configured_model("claude", configured, cache_path=arg) == "claude-haiku-5-7"
 
 
 def test_strength_map_and_codex_frontier(tmp_path: Path) -> None:
     """Each strength tier keeps its own family max, and a pin replaces that agent."""
     newer = _models_cache(tmp_path / "newer", ("gpt-6.4-astra", "gpt-6.2-sol"))
-    assert resolve_codex_frontier_model(DEFAULT_PROFILES, cache_path=newer) == "gpt-6.4-astra"
+    assert prof.resolve_codex_frontier_model(DEFAULT_PROFILES, cache_path=newer) == "gpt-6.4-astra"
     stale = _models_cache(tmp_path / "stale", ("gpt-6.2-astra",))
-    assert resolve_codex_frontier_model(DEFAULT_PROFILES, cache_path=stale) == "gpt-6.3-astra"
+    assert prof.resolve_codex_frontier_model(DEFAULT_PROFILES, cache_path=stale) == "gpt-6.3-astra"
     caches = {
         "codex": _models_cache(tmp_path / "codex", ("gpt-6.4-terra", "gpt-6.4-astra", "gpt-6.1-sol")),
         "claude": tmp_path / "no-claude.json",
         "grok": _models_cache(tmp_path / "grok", ("grok-4.8",), as_dict=True),
         "agy": tmp_path / "no-agy.json",
     }
-    resolved = resolve_strength_models(load_strengths(DEFAULT_PROFILES), caches=caches, pins={"agy": "kept-pin"})
+    resolved = prof.resolve_strength_models(
+        prof.load_strengths(DEFAULT_PROFILES), caches=caches, pins={"agy": "kept-pin"}
+    )
     assert resolved["fast"]["codex"] == "gpt-6.4-terra"
     assert resolved["balanced"]["grok"] == "grok-4.8"
     assert resolved["fast"]["claude"] == "claude-haiku-5-5"
     assert resolved["frontier"]["agy"] == "kept-pin"
+
+
+def test_inspect_model_cache_reports_ok_missing_and_invalid(tmp_path: Path) -> None:
+    """inspect_model_cache distinguishes valid caches, missing files, and unreadable/corrupt ones."""
+    valid = _models_cache(tmp_path / "ok", ("gpt-6.3-astra", "gpt-6.2-sol"))
+    corrupt = tmp_path / "bad.json"
+    corrupt.write_text("{", encoding="utf-8")
+    folder = tmp_path / "dir"
+    folder.mkdir()
+    missing = tmp_path / "absent.json"
+    assert prof.inspect_model_cache("codex", valid) == (valid, "ok", 2)
+    assert prof.inspect_model_cache("codex", missing) == (missing, "missing", 0)
+    assert prof.inspect_model_cache("codex", corrupt) == (corrupt, "invalid", 0)
+    assert prof.inspect_model_cache("codex", folder) == (folder, "invalid", 0)
 
 
 def test_sandbox_false_on_one_agent(tmp_path: Path) -> None:
@@ -202,4 +198,4 @@ def test_sandbox_false_on_one_agent(tmp_path: Path) -> None:
         encoding="utf-8",
     )
     agent: Agent = "codex"
-    assert load_profiles(path)["x"].models[agent].sandbox is False
+    assert prof.load_profiles(path)["x"].models[agent].sandbox is False

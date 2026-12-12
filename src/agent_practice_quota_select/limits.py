@@ -46,26 +46,17 @@ class DefaultUsageDirs:
 def default_usage_dirs(home: Path | None = None) -> DefaultUsageDirs:
     """Return the default Omarchy collector cache and usage state directories."""
     base = Path.home() if home is None else home
-    return DefaultUsageDirs(
-        cache_dir=base / ".cache" / "omarchy" / "agent-usage",
-        usage_dir=base / ".local" / "state" / "omarchy" / "agents" / "usage",
-    )
+    return DefaultUsageDirs(base / ".cache/omarchy/agent-usage", base / ".local/state/omarchy/agents/usage")
 
 
 def as_quota_agent(value: object) -> QuotaAgent | None:
     """Return ``value`` narrowed to ``QuotaAgent``, or None when not quota-capable."""
-    for agent in QUOTA_AGENTS:
-        if value == agent:
-            return agent
-    return None
+    return next((agent for agent in QUOTA_AGENTS if value == agent), None)
 
 
 def as_selectable_agent(value: object) -> SelectableAgent | None:
     """Return ``value`` narrowed to ``SelectableAgent``, or None when not selectable."""
-    for agent in SELECTABLE_AGENTS:
-        if value == agent:
-            return agent
-    return None
+    return next((agent for agent in SELECTABLE_AGENTS if value == agent), None)
 
 
 @dataclass(frozen=True)
@@ -87,28 +78,28 @@ class AgentLimits:
     limits: tuple[Limit, ...]
 
 
-def _decode(text: str) -> object:
-    """Decode JSON as ``object`` so callers must narrow it."""
-    return cast("object", json.loads(text))
-
-
 def _as_dict(value: object) -> dict[object, object] | None:
-    if isinstance(value, dict):
-        return cast("dict[object, object]", value)
-    return None
+    return cast("dict[object, object]", value) if isinstance(value, dict) else None
 
 
 def _as_list(value: object) -> list[object] | None:
-    if isinstance(value, list):
-        return cast("list[object]", value)
-    return None
+    return cast("list[object]", value) if isinstance(value, list) else None
+
+
+def _parse_ts(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
 
 
 def _number(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
     number = float(value)
-    # json.loads accepts NaN and Infinity; a non-finite number makes the file invalid.
     return number if math.isfinite(number) else None
 
 
@@ -116,48 +107,29 @@ def _parse_limit(raw: object) -> Limit | None:
     fields = _as_dict(raw)
     if fields is None:
         return None
-    label = fields.get("label")
-    resets = fields.get("resetsAt")
-    title = fields.get("title")
-    used = _number(fields.get("percent"))
-    if not isinstance(label, str) or not isinstance(resets, str) or used is None:
+    label, title = fields.get("label"), fields.get("title")
+    used, resets_at = _number(fields.get("percent")), _parse_ts(fields.get("resetsAt"))
+    if not isinstance(label, str) or resets_at is None or used is None:
         return None
     if title is not None and not isinstance(title, str):
         return None
-    try:
-        resets_at = datetime.fromisoformat(resets)
-    except ValueError:
-        return None
-    if resets_at.tzinfo is None:
-        resets_at = resets_at.replace(tzinfo=UTC)
-    return Limit(label=label, used=used, resets_at=resets_at, title=title)
+    return Limit(label, used, resets_at, title)
 
 
 def _parse_entitlement_limit(fields: dict[object, object]) -> Limit | None:
-    """Synthesize a monthly allowance limit from Copilot's cache format (entitlement/used/resetsAt)."""
-    entitlement = _number(fields.get("entitlement"))
-    used = _number(fields.get("used"))
-    resets = fields.get("resetsAt")
-    if entitlement is None or entitlement <= 0 or used is None or not isinstance(resets, str):
+    ent = _number(fields.get("entitlement"))
+    used, resets_at = _number(fields.get("used")), _parse_ts(fields.get("resetsAt"))
+    if ent is None or ent <= 0 or used is None or resets_at is None:
         return None
-    try:
-        resets_at = datetime.fromisoformat(resets)
-    except ValueError:
-        return None
-    if resets_at.tzinfo is None:
-        resets_at = resets_at.replace(tzinfo=UTC)
-    return Limit(label="Monthly allowance", used=used / entitlement, resets_at=resets_at, title=None)
+    return Limit("Monthly allowance", used / ent, resets_at, None)
 
 
 def _parse_file(text: str, agent: QuotaAgent) -> AgentLimits | None:
-    fields = _as_dict(_decode(text))
+    fields = _as_dict(cast("object", json.loads(text)))
     if fields is None:
         return None
-    # Cache files use fetchedAtMs; Omarchy usage state records (~/.local/state/omarchy/agents/usage/<agent>.json)
-    # use limitsFetchedAt. Accept either.
     fetched_ms = _number(fields.get("fetchedAtMs"))
-    if fetched_ms is None:
-        fetched_ms = _number(fields.get("limitsFetchedAt"))
+    fetched_ms = _number(fields.get("limitsFetchedAt")) if fetched_ms is None else fetched_ms
     raw_limits = _as_list(fields.get("limits"))
     if fetched_ms is None or raw_limits is None:
         return None
@@ -167,12 +139,11 @@ def _parse_file(text: str, agent: QuotaAgent) -> AgentLimits | None:
         if not limits or len(limits) != len(parsed):
             return None
     else:
-        synthesized = _parse_entitlement_limit(fields)
-        if synthesized is None:
+        synth = _parse_entitlement_limit(fields)
+        if synth is None:
             return None
-        limits = (synthesized,)
-    fetched_at = datetime.fromtimestamp(fetched_ms / 1000, tz=UTC)
-    return AgentLimits(agent=agent, fetched_at=fetched_at, limits=limits)
+        limits = (synth,)
+    return AgentLimits(agent, datetime.fromtimestamp(fetched_ms / 1000, tz=UTC), limits)
 
 
 def _load_file(path: Path, agent: QuotaAgent) -> AgentLimits | None:
