@@ -107,3 +107,16 @@ agent-practice-sprawl *args:
 check: _wait-cpu format-check lint typecheck test docs agent-practice-sprawl
 
 ci: _wait-cpu check
+
+# Remove local build, test, cache, and generated index artifacts. Leaves tracked files, .venv, and .worktrees.
+clean:
+    #!/bin/sh
+    set -eu
+    rm -rf -- dist build htmlcov mutants .mypy_cache .ruff_cache .pytest_cache .complexipy_cache .agent-practice-docs .coverage coverage.xml
+    for coverage_file in .coverage.*; do
+        if [ -e "$coverage_file" ] || [ -L "$coverage_file" ]; then
+            rm -f -- "$coverage_file"
+        fi
+    done
+    find . \( -name .git -o -name .venv -o -name .worktrees \) -prune -o -type d \( -name __pycache__ -o -name .pytest_cache -o -name .ruff_cache -o -name .mypy_cache -o -name .complexipy_cache -o -name '*.egg-info' -o -name htmlcov \) -prune -exec rm -rf -- {} +
+    find . \( -name .git -o -name .venv -o -name .worktrees \) -prune -o -type f \( -name '*.pyc' -o -name '*.pyo' -o -name .coverage -o -name '.coverage.*' -o -name coverage.xml \) -exec rm -f -- {} +
