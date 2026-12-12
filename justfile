@@ -85,14 +85,17 @@ lint-yaml-config:
     command -v yamllint >/dev/null || { echo "install yamllint" >&2; exit 1; }
     yamllint --strict "$@"
 
-typecheck: typecheck-py
+_wait-cpu:
+    @if command -v wait-for-cpu >/dev/null 2>&1; then wait-for-cpu; fi
+
+typecheck: _wait-cpu typecheck-py
 
 typecheck-py:
     uv run --locked basedpyright
 
 # agent-practice-builds: pytest
 [doc("Run pytest. Pass options or paths.")]
-test *args:
+test *args: _wait-cpu
     uv run --locked pytest "$@"
 
 docs:
@@ -101,6 +104,6 @@ docs:
 agent-practice-sprawl *args:
     agent-practice-sprawl check --no-update "$@"
 
-check: format-check lint typecheck test docs agent-practice-sprawl
+check: _wait-cpu format-check lint typecheck test docs agent-practice-sprawl
 
-ci: check
+ci: _wait-cpu check
