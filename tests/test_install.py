@@ -10,6 +10,7 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -85,9 +86,7 @@ def _write_executable(path: Path, body: str) -> None:
 
 
 def _log_lines(path: Path) -> list[str]:
-    if not path.is_file():
-        return []
-    return path.read_text(encoding="utf-8").splitlines()
+    return path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
 
 
 def _run(tmp_path: Path, args: list[str], spec: RunSpec | None = None) -> InstallResult:
@@ -141,10 +140,7 @@ def _assert_cli_only(result: InstallResult, *, editable: bool = False) -> None:
     assert result.completed.returncode == 0
     assert NOTICE in result.completed.stdout
     assert _log_lines(result.host_log) == []
-    expected = ["tool", "install", "--reinstall"]
-    if editable:
-        expected.append("--editable")
-    expected.append(str(ROOT))
+    expected = ["tool", "install", "--reinstall", *(["--editable"] if editable else []), str(ROOT)]
     assert _log_lines(result.uv_log) == expected
 
 
@@ -356,17 +352,23 @@ def test_positional_host_is_a_deprecated_alias(tmp_path: Path) -> None:
 
 
 def _required_posix_shells() -> list[tuple[str, ...]]:
-    """Return dash and busybox ash. Both are required, not optional."""
+    """Dash plus busybox ash, or dash plus /bin/sh on macOS. Both are required."""
     dash = shutil.which("dash")
-    busybox = shutil.which("busybox")
     assert dash is not None, "dash is required to run install.sh"
+    if sys.platform == "darwin":
+        return [(dash,), ("/bin/sh",)]
+    busybox = shutil.which("busybox")
     assert busybox is not None, "busybox is required to run install.sh"
     return [(dash,), (busybox, "ash")]
 
 
-@pytest.mark.parametrize("interpreter", _required_posix_shells(), ids=["dash", "busybox-ash"])
+def _posix_shell_id(shell: tuple[str, ...]) -> str:
+    return "busybox-ash" if shell[-1:] == ("ash",) else ("macos-sh" if Path(shell[0]).name == "sh" else "dash")
+
+
+@pytest.mark.parametrize("interpreter", _required_posix_shells(), ids=_posix_shell_id)
 def test_posix_shell_covers_install_uninstall_and_usage(tmp_path: Path, interpreter: tuple[str, ...]) -> None:
-    """Dash and busybox ash run install, uninstall, usage errors, and uv failures."""
+    """Dash and busybox ash, or macOS /bin/sh, run install, uninstall, usage errors, and uv failures."""
     spec = RunSpec(interpreter=interpreter)
     dry = _run(tmp_path / "dry", ["--dry-run", "--editable"], spec)
     assert dry.completed.returncode == 0, dry.completed.stderr

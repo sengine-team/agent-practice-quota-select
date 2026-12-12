@@ -55,9 +55,10 @@ jobs:
         with:
           just-version: "1.59.0"
 
-      - name: Install dash and busybox
+      # Homebrew has dash and no busybox formula. macOS runs dash and /bin/sh.
+      - name: Install dash
         if: runner.os == 'macOS'
-        run: brew install dash busybox
+        run: brew install --formula dash
 
       - name: Install busybox
         if: runner.os == 'Linux'
