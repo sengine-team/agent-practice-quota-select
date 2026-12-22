@@ -35,9 +35,8 @@ if TYPE_CHECKING:
 def test_pick_agent_default_choice_fallback(tmp_path: Path) -> None:
     """pick_agent merges fallback model and effort when the task omits them."""
     fresh_all(tmp_path)
-    task = Task("custom", ("claude", "codex"), 3.0, {}, None, None, sandbox=False)
     result = pick_agent(
-        task,
+        _task(),
         DefaultUsageDirs(tmp_path),
         NOW,
         Recorder(),
@@ -51,13 +50,7 @@ def _task(models: dict[Agent, ModelChoice] | None = None, agents: tuple[Agent, .
 
 
 def _cache_env(monkeypatch: pytest.MonkeyPatch, agent: str, path: Path) -> None:
-    env = {
-        "claude": "CLAUDE_MODELS_CACHE",
-        "codex": "CODEX_MODELS_CACHE",
-        "grok": "GROK_MODELS_CACHE",
-        "agy": "AGY_MODELS_CACHE",
-    }
-    monkeypatch.setenv(env[agent], str(path))
+    monkeypatch.setenv(f"{agent.upper()}_MODELS_CACHE", str(path))
 
 
 def _slugs(path: Path, slugs: tuple[str, ...]) -> Path:
@@ -280,15 +273,22 @@ def test_public_exports_keep_the_previous_names() -> None:
 
 
 def test_pick_uses_free_resets_only_before_expiry(tmp_path: Path) -> None:
-    """A sub-hour credit changes the winner until the exact expiry boundary."""
+    """A sub-hour credit wins until it expires; only a file fetched before that is read again."""
     fresh_all(tmp_path)
     path = tmp_path / "codex-limits.json"
     data = as_object_dict(cast("object", json.loads(path.read_text(encoding="utf-8"))))
-    for expires, winner in ((NOW + timedelta(minutes=15), "codex"), (NOW, "claude")):
-        data["resetCredits"] = {"available": 1, "nextExpiresAt": expires.isoformat()}
+    for fetched_ago, expires_in, winner, calls in (
+        (0, 15, "codex", []),
+        (0, 0, "claude", []),
+        (5, -10, "claude", []),
+        (15, -10, "claude", ["codex"]),
+    ):
+        data["fetchedAtMs"] = (NOW - timedelta(minutes=fetched_ago)).timestamp() * 1000
+        data["resetCredits"] = {"available": 1, "nextExpiresAt": (NOW + timedelta(minutes=expires_in)).isoformat()}
         path.write_text(json.dumps(data), encoding="utf-8")
-        result = pick_agent(_task(), DefaultUsageDirs(tmp_path), NOW, Recorder())
-        assert result["agent"] == winner
+        run = Recorder()
+        result = pick_agent(_task(), DefaultUsageDirs(tmp_path), NOW, run)
+        assert (result["agent"], run.calls) == (winner, calls)
         rows = [as_object_dict(row) for row in cast("list[object]", result["scores"])]
         codex = next(row for row in rows if row["agent"] == "codex")
-        assert codex.get("reset_credits", 0) == int(expires > NOW)
+        assert codex.get("reset_credits", 0) == int(expires_in > 0)
