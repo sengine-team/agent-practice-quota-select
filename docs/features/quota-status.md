@@ -34,7 +34,7 @@ Run `agent-practice-quota-select status` (or `status --json` for deterministic J
 
 Status takes no task name. It scores every selectable agent using the default minimum quota. A skipped agent still gets a row when scoring runs.
 
-Each available Codex free reset counts as 100% more quota. The collector reports a count and the earliest expiry, so the picker estimates the boost by treating every credit as expiring at that time. It drops the boost at that expiry. If `nextExpiresAt` is absent, the picker uses the weekly reset time. An invalid supplied expiry, including an empty string, makes the credit record unusable.
+Each available Codex free reset counts as 100% more quota. The collector reports a count and the earliest expiry, so the picker estimates the boost by treating every credit as expiring at that time. It drops the boost at that expiry. If `nextExpiresAt` is absent or an empty string, which the collector writes when it has no expiry, the picker uses the weekly reset time. Any other invalid expiry, including null, makes the credit record unusable.
 
 For eligible Codex records, the picker adds `100 × credits / hours to credit expiry` to the plain score, with a one-hour floor for the expiry calculation and a minimum final score of twice the plain score. All eligibility checks still apply. Status shows available credits even when Codex is skipped. The text row ends with `N free reset(s)`, and JSON rows carry `reset_credits` and `reset_credits_expire_at`.
 

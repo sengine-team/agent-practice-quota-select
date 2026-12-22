@@ -192,45 +192,42 @@ def _codex(tmp_path: Path) -> Score:
     return score_agent(load_limits(tmp_path, "codex"), "codex", NOW, 3.0)
 
 
-@pytest.mark.parametrize(("count", "hours", "expected"), [(1, 10.0, 10.5), (2, 10.0, 20.5), (1, 0.25, 100.5)])
-def test_free_reset_adds_expiring_quota(tmp_path: Path, count: int, hours: float, expected: float) -> None:
-    """Credits share the earliest expiry, with a one-hour floor."""
-    expires = NOW + timedelta(hours=hours)
-    _write_credits(tmp_path, {"available": count, "nextExpiresAt": expires.isoformat()})
-    s = _codex(tmp_path)
-    assert (s.value, s.reset_credits, s.reset_credits_expire_at) == (expected, count, expires)
+def _expiry(hours: float) -> str:
+    return (NOW + timedelta(hours=hours)).isoformat()
 
 
-@pytest.mark.parametrize("hours", [100.0, 10_000.0, None])
-def test_free_reset_at_least_doubles_score(tmp_path: Path, hours: float | None) -> None:
-    """A distant or undated credit still ranks Codex at least twice its plain score."""
-    reset_credits: dict[str, object] = {"available": 1}
-    if hours is not None:
-        reset_credits["nextExpiresAt"] = (NOW + timedelta(hours=hours)).isoformat()
-    _write_credits(tmp_path, reset_credits, used=0.0)
-    s = _codex(tmp_path)
-    assert s.reset_credits == 1
-    assert (s.value or 0) >= 2 * (100.0 / 100.0)
+# The same table is in the tests of agent-quota and agent-practice-quota-select, so both score alike.
+# Columns: hours to the weekly reset, the collector's record, the score with 50% left, usable resets.
+RESET_CASES: list[tuple[float, object, float, int]] = [
+    (100, None, 0.5, 0),
+    (100, {"available": 1, "nextExpiresAt": _expiry(10)}, 10.5, 1),
+    (100, {"available": 1, "nextExpiresAt": _expiry(100)}, 1.5, 1),
+    (100, {"available": 1, "nextExpiresAt": _expiry(10_000)}, 1.0, 1),
+    (100, {"available": 1, "nextExpiresAt": _expiry(0.25)}, 100.5, 1),
+    (100, {"available": 1, "nextExpiresAt": _expiry(0)}, 0.5, 0),
+    (100, {"available": 1, "nextExpiresAt": _expiry(-1)}, 0.5, 0),
+    (100, {"available": 1, "nextExpiresAt": ""}, 1.5, 1),
+    (100, {"available": 1}, 1.5, 1),
+    (0.2, {"available": 1, "nextExpiresAt": ""}, 150.0, 1),
+    (100, {"available": 2, "nextExpiresAt": _expiry(10)}, 20.5, 2),
+    (100, {"available": 3, "nextExpiresAt": _expiry(10_000)}, 1.0, 3),
+    (100, {"available": 3, "nextExpiresAt": _expiry(-1)}, 0.5, 0),
+    (100, {"available": 2, "nextExpiresAt": ""}, 2.5, 2),
+    (100, {"available": 1, "nextExpiresAt": "2026-11-05T13:11:00"}, 10.5, 1),
+    *((100.0, {"available": 1, "nextExpiresAt": bad}, 0.5, 0) for bad in ("invalid", None, 3)),
+    *((100.0, {"available": bad}, 0.5, 0) for bad in (0, True, 1.25, 2**53, 10**308, 10**400)),
+    (100, {"x": 1}, 0.5, 0),
+]
 
 
-@pytest.mark.parametrize(
-    "reset_credits",
-    [
-        None,
-        *({"available": n} for n in (0, True, 1.25, 10**308, 10**400)),
-        {"available": 1, "nextExpiresAt": (NOW - timedelta(hours=1)).isoformat()},
-        {"available": 1, "nextExpiresAt": NOW.isoformat()},
-        {"available": 1, "nextExpiresAt": "invalid"},
-        {"available": 1, "nextExpiresAt": ""},
-        {"available": 1, "nextExpiresAt": None},
-        {"x": 1},
-    ],
-)
-def test_no_usable_free_reset_keeps_plain_score(tmp_path: Path, reset_credits: Mapping[str, object] | None) -> None:
-    """Missing, zero, expired or malformed reset_credits leave the plain score."""
-    _write_credits(tmp_path, reset_credits)
-    s = _codex(tmp_path)
-    assert (s.value, s.reset_credits, s.reset_credits_expire_at) == (0.5, 0, None)
+@pytest.mark.parametrize(("weekly_hours", "record", "score", "resets"), RESET_CASES)
+def test_reset_credit_table(tmp_path: Path, weekly_hours: float, record: object, score: float, resets: int) -> None:
+    """Every usable reset raises the score as the table says, and an unusable one leaves it alone."""
+    path = write_limits(tmp_path, "codex", used=0.5, resets=NOW + timedelta(hours=weekly_hours), fetched=NOW)
+    data = cast("dict[str, object]", json.loads(path.read_text(encoding="utf-8")))
+    path.write_text(json.dumps({**data, "resetCredits": record}), encoding="utf-8")
+    s = score_agent(load_limits(tmp_path, "codex"), "codex", NOW, 3.0)
+    assert (s.value, s.reset_credits) == (score, resets)
 
 
 @pytest.mark.parametrize(

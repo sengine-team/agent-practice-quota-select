@@ -142,7 +142,7 @@ def _parse_reset_credits(raw: object) -> ResetCredits | None:
     if not 1 <= available <= _MAX_EXACT_COUNT or not available.is_integer():
         return None
     expires_at = _parse_ts(fields.get("nextExpiresAt"))
-    if "nextExpiresAt" in fields and expires_at is None:
+    if expires_at is None and fields.get("nextExpiresAt", "") != "":
         return None
     return ResetCredits(int(available), expires_at)
 
