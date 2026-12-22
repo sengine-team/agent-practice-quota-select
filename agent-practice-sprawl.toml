@@ -1,0 +1,277 @@
+[growth]
+mode = "enforce"
+base = "master"
+dup_min_lines = 8
+source = [
+  "**/*.c",
+  "**/*.cc",
+  "**/*.cjs",
+  "**/*.cpp",
+  "**/*.cts",
+  "**/*.go",
+  "**/*.h",
+  "**/*.hpp",
+  "**/*.java",
+  "**/*.js",
+  "**/*.jsx",
+  "**/*.mjs",
+  "**/*.mts",
+  "**/*.py",
+  "**/*.rb",
+  "**/*.rs",
+  "**/*.sh",
+  "**/*.ts",
+  "**/*.tsx",
+]
+tests = [
+  "tests/**",
+  "**/tests/**",
+  "**/test_*.py",
+  "**/*_test.py",
+  "**/*.test.*",
+  "**/*.spec.*",
+]
+generated = []
+vendor = []
+
+[hygiene]
+require_files = ["AGENTS.md"]
+pytest_timeout = true
+max_unpushed_commits = 30
+max_root_source_files = 1
+
+[layers]
+order = ["install", "library"]
+
+[[module]]
+name = "tests"
+paths = [
+  "tests/**",
+  "**/tests/**",
+  "**/test_*.py",
+  "**/*_test.py",
+  "**/*.test.*",
+  "**/*.spec.*",
+]
+budget_lines = 121
+reason = "Measured nonempty lines of tests/conftest.py on 2026-12-11 after the Windows agent-quota batch shim."
+
+[[module]]
+name = "tests.limits"
+paths = []
+tests = ["tests/test_limits.py"]
+budget_lines = 136
+reason = "Measured nonempty lines on 2026-12-22 after splitting tests by responsibility."
+owns = "Tests for reading limit files and usage folders."
+capabilities = []
+consumers = []
+
+[[module]]
+name = "tests.score"
+paths = []
+tests = ["tests/test_score.py"]
+budget_lines = 206
+reason = "Measured nonempty lines on 2026-12-22 after splitting tests by responsibility."
+owns = "Tests for scoring agents by expiring quota."
+capabilities = []
+consumers = []
+
+[[module]]
+name = "tests.profiles"
+paths = []
+tests = ["tests/test_profiles.py"]
+budget_lines = 174
+reason = "Measured nonempty lines on 2026-12-22 after splitting tests by responsibility."
+owns = "Tests for task profiles, model caches and launch flags."
+capabilities = []
+consumers = []
+
+[[module]]
+name = "tests.install"
+paths = []
+tests = ["tests/test_install.py"]
+budget_lines = 381
+reason = "Measured nonempty lines of tests/test_install.py on 2026-12-11 after dash and busybox ash cover install, uninstall, and usage."
+owns = "Tests for installing and removing the command with install.sh."
+capabilities = []
+consumers = []
+
+[[module]]
+name = "tests.cli"
+paths = []
+tests = ["tests/cli_support.py", "tests/test_cli.py"]
+budget_lines = 325
+reason = "Measured nonempty lines on 2026-12-22 after splitting tests by responsibility."
+owns = "Tests for the pick and doctor commands, and the helpers the command-line tests share."
+capabilities = []
+consumers = ["tests.status"]
+
+[[module]]
+name = "tests.status"
+paths = []
+tests = ["tests/test_cli_status.py"]
+budget_lines = 139
+reason = "Measured nonempty lines on 2026-12-22 after splitting tests by responsibility."
+owns = "Tests for the status command, including free resets and Codex usage credits."
+capabilities = []
+consumers = []
+
+[[module]]
+name = "tests.refresh"
+paths = []
+tests = ["tests/test_refresh.py"]
+budget_lines = 31
+reason = "Measured nonempty lines of tests/test_refresh.py on 2026-12-11."
+owns = "Tests for reloading a stale or missing limit file."
+capabilities = []
+consumers = []
+
+[[module]]
+name = "tests.pick"
+paths = []
+tests = ["tests/test_pick.py"]
+budget_lines = 260
+reason = "Measured nonempty lines of tests/test_pick.py on 2026-12-22."
+owns = "Tests for pick_agent when the caller supplies a fallback model or a strength tier."
+capabilities = []
+consumers = []
+
+[[module]]
+name = "install"
+tests = ["tests/test_install.py"]
+paths = ["install.sh"]
+budget_lines = 272
+reason = "Measured nonempty lines of install.sh on 2026-12-11 after empty host fields are rejected without a temp file."
+owns = "Installing and removing the agent-practice-quota-select command with uv. Host flags are accepted and do not register a plugin."
+capabilities = []
+consumers = []
+may_import = []
+public = ["install.sh"]
+external = []
+layer = "install"
+
+[[module]]
+name = "agent_practice_quota_select"
+tests = [
+  "tests/test_cli.py",
+  "tests/test_cli_status.py",
+  "tests/test_pick.py",
+  "tests/test_profiles.py",
+]
+paths = [
+  "src/agent_practice_quota_select/__init__.py",
+  "src/agent_practice_quota_select/cli.py",
+  "src/agent_practice_quota_select/doctor.py",
+]
+budget_lines = 315
+reason = "Measured nonempty lines on 2026-12-22 when the package was split by responsibility."
+owns = "The command line, the doctor report and the package exports."
+capabilities = []
+consumers = []
+may_import = [
+  "agent_practice_quota_select.limits",
+  "agent_practice_quota_select.score",
+  "agent_practice_quota_select.profiles",
+  "agent_practice_quota_select.refresh",
+  "agent_practice_quota_select.pick",
+]
+public = [
+  "src/agent_practice_quota_select/__init__.py",
+  "src/agent_practice_quota_select/cli.py",
+]
+external = []
+layer = "library"
+
+[[module]]
+name = "agent_practice_quota_select.limits"
+tests = ["tests/test_limits.py"]
+paths = ["src/agent_practice_quota_select/limits.py"]
+budget_lines = 137
+reason = "Measured nonempty lines on 2026-12-22 when the package was split by responsibility."
+owns = "Reading the usage limit files and naming the agents."
+capabilities = []
+consumers = [
+  "agent_practice_quota_select",
+  "agent_practice_quota_select.score",
+  "agent_practice_quota_select.profiles",
+  "agent_practice_quota_select.refresh",
+  "agent_practice_quota_select.pick",
+]
+may_import = []
+public = ["src/agent_practice_quota_select/limits.py"]
+external = []
+layer = "library"
+
+[[module]]
+name = "agent_practice_quota_select.score"
+tests = ["tests/test_score.py"]
+paths = ["src/agent_practice_quota_select/score.py"]
+budget_lines = 83
+reason = "Measured nonempty lines on 2026-12-22 when the package was split by responsibility."
+owns = "Scoring one agent from its limits and choosing the highest score."
+capabilities = []
+consumers = [
+  "agent_practice_quota_select",
+  "agent_practice_quota_select.refresh",
+  "agent_practice_quota_select.pick",
+]
+may_import = ["agent_practice_quota_select.limits"]
+public = ["src/agent_practice_quota_select/score.py"]
+external = []
+layer = "library"
+
+[[module]]
+name = "agent_practice_quota_select.profiles"
+tests = ["tests/test_profiles.py"]
+paths = ["src/agent_practice_quota_select/profiles.py"]
+budget_lines = 271
+reason = "Measured nonempty lines on 2026-12-22 when the package was split by responsibility."
+owns = "Task profiles, strength and effort maps, model caches and launch flags."
+capabilities = []
+consumers = ["agent_practice_quota_select", "agent_practice_quota_select.pick"]
+may_import = ["agent_practice_quota_select.limits"]
+public = ["src/agent_practice_quota_select/profiles.py"]
+external = []
+layer = "library"
+
+[[module]]
+name = "agent_practice_quota_select.refresh"
+tests = ["tests/test_refresh.py", "tests/test_cli_status.py"]
+paths = ["src/agent_practice_quota_select/refresh.py"]
+budget_lines = 171
+reason = "Measured nonempty lines on 2026-12-22 when the package was split by responsibility."
+owns = "Running collectors and reading quota overrides and Codex usage credits."
+capabilities = ["subprocess"]
+consumers = ["agent_practice_quota_select", "agent_practice_quota_select.pick"]
+may_import = [
+  "agent_practice_quota_select.limits",
+  "agent_practice_quota_select.score",
+]
+public = ["src/agent_practice_quota_select/refresh.py"]
+external = []
+layer = "library"
+
+[[module]]
+name = "agent_practice_quota_select.pick"
+tests = ["tests/test_pick.py"]
+paths = ["src/agent_practice_quota_select/pick.py"]
+budget_lines = 146
+reason = "Measured nonempty lines on 2026-12-22 when the package was split by responsibility."
+owns = "Choosing the agent for a task and building the pick result."
+capabilities = []
+consumers = ["agent_practice_quota_select"]
+may_import = [
+  "agent_practice_quota_select.limits",
+  "agent_practice_quota_select.score",
+  "agent_practice_quota_select.profiles",
+  "agent_practice_quota_select.refresh",
+]
+public = ["src/agent_practice_quota_select/pick.py"]
+external = []
+layer = "library"
+
+[[module]]
+name = "unassigned"
+paths = []
+budget_lines = 0
+reason = "No unassigned source lines on 2026-12-11."

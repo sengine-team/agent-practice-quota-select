@@ -1,0 +1,90 @@
+# Default strength -> concrete model mapping per selectable agent.
+[strength.fast]
+claude = "claude-haiku-5-5"
+codex = "gpt-6.1-terra"
+grok = "grok-4.7"
+agy = "gemini-4-hydrogen-medium"
+
+[strength.balanced]
+claude = "claude-sonnet-5-5"
+codex = "gpt-6.2-sol"
+grok = "grok-4.7"
+agy = "gemini-4-neon-medium"
+
+[strength.max]
+claude = "claude-opus-5-5"
+codex = "gpt-6.2-sol"
+grok = "grok-4.7"
+agy = "gemini-4-neon-high"
+
+[strength.frontier]
+claude = "claude-fable-5-2"
+codex = "gpt-6.3-astra"
+grok = "grok-4.7"
+agy = "gemini-4-neon-high"
+
+# Default effort -> native per-agent effort level.
+# claude: --effort (low|medium|high|xhigh|max)
+# codex:  -c model_reasoning_effort= (low|medium|high|xhigh)
+# grok:   --reasoning-effort (low|medium|high|xhigh)
+# agy:    --effort (low|medium|high|xhigh|max)
+[effort.low]
+claude = "low"
+codex = "low"
+grok = "low"
+agy = "low"
+
+[effort.medium]
+claude = "medium"
+codex = "medium"
+grok = "medium"
+agy = "medium"
+
+[effort.high]
+claude = "high"
+codex = "high"
+grok = "high"
+agy = "high"
+
+[effort.xhigh]
+claude = "xhigh"
+codex = "xhigh"
+grok = "xhigh"
+agy = "xhigh"
+
+# Task profiles used by agent-practice-ops and standalone callers.
+# Unset models let callers apply role-scoped defaults.
+[tasks.oversee]
+agents = ["claude", "codex", "grok", "agy"]
+min_left_pct = 2
+
+[tasks.build]
+agents = ["claude", "codex", "grok", "agy"]
+min_left_pct = 3
+models.grok = { model = "grok-4.7" }
+
+[tasks.investigate]
+agents = ["claude", "codex", "grok", "agy"]
+min_left_pct = 3
+
+[tasks.review]
+agents = ["claude", "codex", "grok", "agy"]
+min_left_pct = 3
+
+[tasks.notification]
+agents = ["claude", "codex", "grok", "agy"]
+min_left_pct = 3
+
+[tasks.knowledge-review]
+agents = ["claude", "codex", "grok", "agy"]
+min_left_pct = 3
+models.claude = { model = "claude-opus-5-5" }
+models.codex = { model = "gpt-6.2-sol", effort = "medium" }
+models.grok = { model = "grok-4.7" }
+models.agy = { model = "gemini-4-neon-high" }
+
+# Research uses Neon, the same family as the other agy tiers.
+[tasks.research]
+agents = ["claude", "codex", "grok", "agy"]
+min_left_pct = 3
+models.agy = { model = "gemini-4-neon-high" }
