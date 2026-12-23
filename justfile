@@ -101,14 +101,18 @@ test *args: _wait-cpu
 docs:
     agent-practice-docs check --strict
 
-agent-practice-sprawl *args:
+sprawl *args:
     agent-practice-sprawl check --no-update "$@"
 
+# Run read-only Sprawl audit against per-language base standards and integration-point complexity.
+sprawl-audit *args:
+    @agent-practice-sprawl audit "$@"
+
 # Time `just ci` against its recorded wall-time budget. Runs the full CI 11 times, so never call it from ci.
-agent-practice-sprawl-perf *args:
+sprawl-perf *args:
     @agent-practice-sprawl perf --no-update "$@"
 
-check: _wait-cpu format-check lint typecheck test docs agent-practice-sprawl
+check: _wait-cpu format-check lint typecheck test docs sprawl
 
 ci: _wait-cpu check
 
