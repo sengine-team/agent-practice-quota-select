@@ -86,14 +86,10 @@ def inspect_override(cache: Path | None) -> QuotaOverride | None:
         return None
 
 
-def _collector_argv(agent: QuotaAgent) -> tuple[str, ...]:
-    base, resolved = COLLECTORS[agent], shutil.which(UPDATER_CMD)
-    return (resolved, *base[1:]) if resolved is not None and base[0] == FALLBACK_UPDATER else base
-
-
 def run_collector(agent: QuotaAgent) -> None:
     """Run ``agent``'s collector; raises ``OSError`` or ``TimeoutExpired`` when it cannot finish."""
-    subprocess.run(_collector_argv(agent), timeout=COLLECTOR_TIMEOUT_SECONDS, check=False, capture_output=True)
+    argv = (shutil.which(UPDATER_CMD) or FALLBACK_UPDATER, *COLLECTORS[agent][1:])
+    subprocess.run(argv, timeout=COLLECTOR_TIMEOUT_SECONDS, check=False, capture_output=True)
 
 
 def ensure_fresh(
@@ -104,9 +100,11 @@ def ensure_fresh(
     *,
     usage_dir: Path | None = None,
 ) -> AgentLimits | None:
-    """Load limits, running the collector once when the file is stale or missing."""
+    """Load limits, running the collector once when the file is stale, missing or older than a passed reset."""
     limits = load_limits(cache_dir, agent, usage_dir=usage_dir)
-    if score_agent(limits, agent, now, 0.0).skipped not in _REFRESH_REASONS:
+    expiry = limits.reset_credits.expires_at if limits is not None and limits.reset_credits is not None else None
+    passed = limits is not None and expiry is not None and limits.fetched_at < expiry <= now
+    if not passed and score_agent(limits, agent, now, 0.0).skipped not in _REFRESH_REASONS:
         return limits
     try:
         run(agent)
