@@ -1,5 +1,6 @@
 {
   "graph_rule": 1,
+  "identity_origin": "01906078a9b3071f4f716b7ce14c9a3e16560cf1",
   "sections": {
     "arch-api-break": {},
     "arch-dead-code": {},
@@ -50,6 +51,11 @@
       },
       "agent_practice_quota_select::export": {
         "value": 52
+      }
+    },
+    "perf": {
+      "just-ci": {
+        "value": 8481532
       }
     },
     "reimplementation": {},
